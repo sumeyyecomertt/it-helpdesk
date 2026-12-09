@@ -41,3 +41,4 @@ Deferred: email integration, automatic machine diagnosis.
 - Every change goes through a branch and a pull request with the Jira ID (e.g. `IHD-13-project-skeleton`).
 - Every pull request is reviewed by another team member before merging.
 - Core business rules are developed with TDD (Red – Green – Refactor).
+- The author merges the pull request after approval (and a green CI run), then deletes the branch.
