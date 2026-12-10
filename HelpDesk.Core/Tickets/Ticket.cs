@@ -4,20 +4,10 @@ public class Ticket
 {
     public Ticket(TimeProvider clock, string whatHappened, string where)
     {
-        if (string.IsNullOrWhiteSpace(whatHappened))
-        {
-            throw new ArgumentException("What happened is required.", nameof(whatHappened));
-        }
-
-        if (string.IsNullOrWhiteSpace(where))
-        {
-            throw new ArgumentException("Where is required.", nameof(where));
-        }
-
+        WhatHappened = Required(whatHappened, nameof(whatHappened), "What happened is required.");
+        Where = Required(where, nameof(where), "Where is required.");
         Status = TicketStatus.New;
         CreatedAt = clock.GetUtcNow();
-        WhatHappened = whatHappened;
-        Where = where;
     }
 
     public TicketStatus Status { get; }
@@ -27,4 +17,14 @@ public class Ticket
     public string WhatHappened { get; }
 
     public string Where { get; }
+
+    private static string Required(string value, string fieldName, string message)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new ArgumentException(message, fieldName);
+        }
+
+        return value;
+    }
 }
