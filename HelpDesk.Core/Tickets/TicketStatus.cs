@@ -2,5 +2,9 @@ namespace HelpDesk.Core.Tickets;
 
 public enum TicketStatus
 {
-    New
+    New,
+    InProgress,
+    OnHold,
+    Resolved,
+    Closed
 }
