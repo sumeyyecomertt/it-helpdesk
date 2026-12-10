@@ -1,4 +1,5 @@
 using HelpDesk.Core.Tickets;
+using HelpDesk.Tests.TestDoubles;
 
 namespace HelpDesk.Tests.Tickets;
 
@@ -22,14 +23,5 @@ public class TicketCreationTests
         var ticket = new Ticket(new FixedClock(FixedNow));
 
         Assert.Equal(FixedNow, ticket.CreatedAt);
-    }
-
-    private sealed class FixedClock : TimeProvider
-    {
-        private readonly DateTimeOffset _now;
-
-        public FixedClock(DateTimeOffset now) => _now = now;
-
-        public override DateTimeOffset GetUtcNow() => _now;
     }
 }
