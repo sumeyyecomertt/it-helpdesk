@@ -12,10 +12,13 @@ public class TicketCloseTests
     [Fact]
     public void ResolvedTicket_Close_ChangesStatusToClosed()
     {
-        var ticket = new Ticket(new FixedClock(FixedNow), TicketStatus.Resolved);
+        var ticket = CreateResolvedTicket();
 
         ticket.Close();
 
         Assert.Equal(TicketStatus.Closed, ticket.Status);
     }
+
+    private static Ticket CreateResolvedTicket() =>
+        new(new FixedClock(FixedNow), TicketStatus.Resolved);
 }
