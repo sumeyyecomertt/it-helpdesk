@@ -18,8 +18,14 @@ public class Ticket
 
     public DateTimeOffset CreatedAt { get; }
 
-    public void ChangeStatus(TicketStatus newStatus)
+        public void ChangeStatus(TicketStatus newStatus)
     {
+        if (Status == TicketStatus.Closed)
+        {
+            throw new InvalidOperationException(
+                "Current status: Closed. Allowed next statuses: none.");
+        }
+
         Status = newStatus;
     }
 }
