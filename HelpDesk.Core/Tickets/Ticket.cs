@@ -35,12 +35,19 @@ public class Ticket
         Status = newStatus;
     }
 
-    // IHD-26: assigning needs a technician; without one the ticket stays New (IHD-15).
+    // IHD-26: assigning needs a technician; the ticket stays New until the technician starts work.
     public void Assign(string? technician)
     {
         EnsureTechnicianGiven(technician);
 
         AssignedTechnician = technician;
+    }
+
+    // IHD-29: only the assigned technician can move the ticket to In Progress (SR-21, IHD-28).
+    public void StartWork(string? technician)
+    {
+        EnsureAssignedTo(technician);
+
         Status = TicketStatus.InProgress;
     }
 
@@ -68,6 +75,18 @@ public class Ticket
         {
             throw new InvalidOperationException(
                 "Current status: Closed. Allowed next statuses: none.");
+        }
+    }
+
+    private bool IsAssignedTo(string? technician) =>
+        AssignedTechnician is not null && technician == AssignedTechnician;
+
+    private void EnsureAssignedTo(string? technician)
+    {
+        if (!IsAssignedTo(technician))
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only the assigned technician can move the ticket to In Progress.");
         }
     }
 

@@ -25,16 +25,17 @@ public class TicketAssignmentTests
         Assert.Null(ticket.AssignedTechnician);
     }
 
+    // IHD-29: assigning only sets the technician; the technician then starts work (StartWork).
     [Fact]
-    public void NewTicket_AssignWithTechnician_SetsTechnicianAndMovesToInProgress()
+    public void NewTicket_AssignWithTechnician_SetsTechnicianAndStaysNew()
     {
         var ticket = CreateNewTicket();
 
         ticket.Assign("Selin");
 
         Assert.Equal("Selin", ticket.AssignedTechnician);
-        Assert.Equal(TicketStatus.InProgress, ticket.Status);
+        Assert.Equal(TicketStatus.New, ticket.Status);
     }
 
-        private static Ticket CreateNewTicket() => new(new FixedClock(FixedNow), "Printer not working", "Room 101");
+    private static Ticket CreateNewTicket() => new(new FixedClock(FixedNow), "Printer not working", "Room 101");
 }
