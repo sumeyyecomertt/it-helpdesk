@@ -36,17 +36,23 @@ public class Ticket
     }
 
     // IHD-26: assigning needs a technician; without one the ticket stays New (IHD-15).
+    // IHD-26: assigning needs a technician; without one the ticket stays New (IHD-15).
     public void Assign(string? technician)
     {
         EnsureTechnicianGiven(technician);
 
         AssignedTechnician = technician;
-        Status = TicketStatus.InProgress;
     }
 
     public void StartWork(string? technician)
     {
-        throw new NotImplementedException();
+        if (AssignedTechnician is null || technician != AssignedTechnician)
+        {
+            throw new InvalidOperationException(
+                "Current status: New. Only the assigned technician can move the ticket to In Progress.");
+        }
+
+        Status = TicketStatus.InProgress;
     }
 
     // IHD-30: a ticket with status Resolved can be moved to Closed (IHD-15).
