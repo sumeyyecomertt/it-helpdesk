@@ -1,4 +1,4 @@
-# Requirements Traceability – IT Help Desk
+[# Requirements Traceability – IT Help Desk
 
 Links each requirement implemented in Sprint 1 to its user story, tests and pull request. Requirement IDs refer to [requirements.md](requirements.md).
 
@@ -14,3 +14,4 @@ Links each requirement implemented in Sprint 1 to its user story, tests and pull
 | SR-20 | TODO-STATUS | `ClosedTicketTests.ClosedTicket_ChangeToInProgress_IsRejectedAndStaysClosed` | [#18](https://github.com/sumeyyecomertt/it-helpdesk/pull/18) (IHD-38) | Partial – `ChangeStatus` rejects a Closed ticket; `Assign` and `StartWork` do not check it yet |
 | SR-21 | TODO-STATUS | `TicketStartWorkTests.AssignedTicket_StartWorkByAssignedTechnician_MovesToInProgress`<br>`TicketStartWorkTests.AssignedTicket_StartWorkByOtherTechnician_IsRejectedAndStaysNew`<br>`TicketStartWorkTests.UnassignedTicket_StartWork_IsRejectedAndStaysNew` | [#26](https://github.com/sumeyyecomertt/it-helpdesk/pull/26) (IHD-29) | Partial – In Progress only; On Hold and Resolved not implemented yet |
 | SR-32 | TODO-CREATE | `TicketCreationTests.NewTicket_StoresCreationTimeFromClock` | [#17](https://github.com/sumeyyecomertt/it-helpdesk/pull/17) (IHD-23) | Partial – used for the creation time; deadlines not implemented yet |
+](https://github.com/sumeyyecomertt/it-helpdesk/edit/main/docs/requirements/traceability.md)
