@@ -42,6 +42,20 @@ public class TicketStartWorkTests
         Assert.IsType<InvalidOperationException>(error);
         Assert.Equal(TicketStatus.New, ticket.Status);
     }
+    // SR-20, IHD-38: a Closed ticket cannot be moved back to In Progress by StartWork.
+    [Fact]
+    public void ClosedTicket_StartWorkByAssignedTechnician_IsRejectedAndStaysClosed()
+    {
+        var ticket = CreateTicketAssignedTo("Selin");
+        ticket.StartWork("Selin");
+        ticket.ChangeStatus(TicketStatus.Resolved);
+        ticket.Close();
+
+        var error = Record.Exception(() => ticket.StartWork("Selin"));
+
+        Assert.IsType<InvalidOperationException>(error);
+        Assert.Equal(TicketStatus.Closed, ticket.Status);
+    }
 
     private static Ticket CreateNewTicket() =>
         new(new FixedClock(FixedNow), "Printer not working", "Room 101");
