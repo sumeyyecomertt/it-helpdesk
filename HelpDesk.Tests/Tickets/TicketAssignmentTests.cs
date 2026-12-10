@@ -36,5 +36,5 @@ public class TicketAssignmentTests
         Assert.Equal(TicketStatus.InProgress, ticket.Status);
     }
 
-    private static Ticket CreateNewTicket() => new(new FixedClock(FixedNow));
+        private static Ticket CreateNewTicket() => new(new FixedClock(FixedNow), "Printer not working", "Room 101");
 }

@@ -12,7 +12,7 @@ public class ClosedTicketTests
     [Fact]
     public void ClosedTicket_ChangeToInProgress_IsRejectedAndStaysClosed()
     {
-        var ticket = new Ticket(new FixedClock(FixedNow), TicketStatus.Closed);
+        var ticket = new Ticket(new FixedClock(FixedNow), "Printer not working", "Room 101", TicketStatus.Closed);
 
         var error = Record.Exception(() => ticket.ChangeStatus(TicketStatus.InProgress));
 

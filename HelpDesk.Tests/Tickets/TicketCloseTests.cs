@@ -20,5 +20,5 @@ public class TicketCloseTests
     }
 
     private static Ticket CreateResolvedTicket() =>
-        new(new FixedClock(FixedNow), TicketStatus.Resolved);
+        new(new FixedClock(FixedNow), "Printer not working", "Room 101", TicketStatus.Resolved);
 }

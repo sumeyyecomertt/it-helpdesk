@@ -2,14 +2,17 @@
 
 public class Ticket
 {
-    public Ticket(TimeProvider clock)
-        : this(clock, TicketStatus.New)
+    // IHD-22 / SR-06: every ticket needs "what happened" and "where".
+    public Ticket(TimeProvider clock, string whatHappened, string where)
+        : this(clock, whatHappened, where, TicketStatus.New)
     {
     }
 
     // Creates a ticket that is already in the given status.
-    public Ticket(TimeProvider clock, TicketStatus status)
+    public Ticket(TimeProvider clock, string whatHappened, string where, TicketStatus status)
     {
+        WhatHappened = Required(whatHappened, nameof(whatHappened), "What happened is required.");
+        Where = Required(where, nameof(where), "Where is required.");
         Status = status;
         CreatedAt = clock.GetUtcNow();
     }
@@ -17,6 +20,10 @@ public class Ticket
     public TicketStatus Status { get; private set; }
 
     public DateTimeOffset CreatedAt { get; }
+
+    public string WhatHappened { get; }
+
+    public string Where { get; }
 
     // The IT staff member holding the ticket (SR-13); null until the ticket is assigned.
     public string? AssignedTechnician { get; private set; }
@@ -43,6 +50,16 @@ public class Ticket
         EnsureResolved();
 
         Status = TicketStatus.Closed;
+    }
+
+    private static string Required(string value, string fieldName, string message)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new ArgumentException(message, fieldName);
+        }
+
+        return value;
     }
 
     private void EnsureNotClosed()
