@@ -1,0 +1,47 @@
+﻿using HelpDesk.Core.Tickets;
+using HelpDesk.Tests.TestDoubles;
+
+namespace HelpDesk.Tests.Tickets;
+
+// IHD-29 / SR-18, SR-21, IHD-15, IHD-28: an assigned ticket can be moved to In Progress
+// only by the technician it is assigned to.
+public class TicketStartWorkTests
+{
+    private static readonly DateTimeOffset FixedNow =
+        new(2026, 12, 10, 10, 30, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void AssignedTicket_StartWorkByAssignedTechnician_MovesToInProgress()
+    {
+        var ticket = new Ticket(new FixedClock(FixedNow), "Printer not working", "Room 101");
+        ticket.Assign("Selin");
+
+        ticket.StartWork("Selin");
+
+        Assert.Equal(TicketStatus.InProgress, ticket.Status);
+        Assert.Equal("Selin", ticket.AssignedTechnician);
+    }
+
+    [Fact]
+    public void AssignedTicket_StartWorkByOtherTechnician_IsRejectedAndStaysNew()
+    {
+        var ticket = new Ticket(new FixedClock(FixedNow), "Printer not working", "Room 101");
+        ticket.Assign("Selin");
+
+        var error = Record.Exception(() => ticket.StartWork("Okan"));
+
+        Assert.IsType<InvalidOperationException>(error);
+        Assert.Equal(TicketStatus.New, ticket.Status);
+    }
+
+    [Fact]
+    public void UnassignedTicket_StartWork_IsRejectedAndStaysNew()
+    {
+        var ticket = new Ticket(new FixedClock(FixedNow), "Printer not working", "Room 101");
+
+        var error = Record.Exception(() => ticket.StartWork("Selin"));
+
+        Assert.IsType<InvalidOperationException>(error);
+        Assert.Equal(TicketStatus.New, ticket.Status);
+    }
+}

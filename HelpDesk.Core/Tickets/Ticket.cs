@@ -44,6 +44,11 @@ public class Ticket
         Status = TicketStatus.InProgress;
     }
 
+    public void StartWork(string? technician)
+    {
+        throw new NotImplementedException();
+    }
+
     // IHD-30: a ticket with status Resolved can be moved to Closed (IHD-15).
     public void Close()
     {
