@@ -12,7 +12,7 @@ public class TicketCreationTests
     [Fact]
     public void NewTicket_StartsWithStatusNew()
     {
-        var ticket = new Ticket(new FixedClock(FixedNow));
+        var ticket = new Ticket(new FixedClock(FixedNow), "Printer not working", "Room 101");
 
         Assert.Equal(TicketStatus.New, ticket.Status);
     }
@@ -20,7 +20,7 @@ public class TicketCreationTests
     [Fact]
     public void NewTicket_StoresCreationTimeFromClock()
     {
-        var ticket = new Ticket(new FixedClock(FixedNow));
+        var ticket = new Ticket(new FixedClock(FixedNow), "Printer not working", "Room 101");
 
         Assert.Equal(FixedNow, ticket.CreatedAt);
     }
