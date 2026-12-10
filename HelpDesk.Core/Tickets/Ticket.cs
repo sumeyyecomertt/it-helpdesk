@@ -40,7 +40,13 @@ public class Ticket
     // IHD-30: a ticket with status Resolved can be moved to Closed (IHD-15).
     public void Close()
     {
-        throw new NotImplementedException();
+        if (Status != TicketStatus.Resolved)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only a Resolved ticket can be closed.");
+        }
+
+        Status = TicketStatus.Closed;
     }
 
     private void EnsureNotClosed()
