@@ -18,6 +18,13 @@ public class Ticket
 
     public DateTimeOffset CreatedAt { get; }
 
+    public string? AssignedTechnician { get; private set; }
+
+    public void Assign(string? technician)
+    {
+        throw new NotImplementedException();
+    }
+
             public void ChangeStatus(TicketStatus newStatus)
     {
         EnsureNotClosed();
