@@ -1,4 +1,4 @@
-namespace HelpDesk.Core.Tickets;
+﻿namespace HelpDesk.Core.Tickets;
 
 public class Ticket
 {
@@ -44,6 +44,14 @@ public class Ticket
         Status = TicketStatus.InProgress;
     }
 
+    // IHD-30: a ticket with status Resolved can be moved to Closed (IHD-15).
+    public void Close()
+    {
+        EnsureResolved();
+
+        Status = TicketStatus.Closed;
+    }
+
     private static string Required(string value, string fieldName, string message)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -69,6 +77,15 @@ public class Ticket
         {
             throw new InvalidOperationException(
                 $"Current status: {Status}. A technician is required to assign the ticket.");
+        }
+    }
+
+    private void EnsureResolved()
+    {
+        if (Status != TicketStatus.Resolved)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only a Resolved ticket can be closed.");
         }
     }
 }
