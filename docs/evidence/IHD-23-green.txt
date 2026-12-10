@@ -1,0 +1,25 @@
+IHD-23 – Green step evidence
+Date: 2026-12-10
+Branch: IHD-23-new-ticket-status
+Commands: dotnet test --logger "console;verbosity=normal"
+          dotnet test
+          dotnet build -c Release
+(run from the solution folder, .NET SDK 8.0.428)
+Note: relevant part of the real console output.
+
+> dotnet test --logger "console;verbosity=normal"
+A total of 1 test files matched the specified pattern.
+  Passed HelpDesk.Tests.UnitTest1.Test1 [1 ms]
+  Passed HelpDesk.Tests.Tickets.TicketCreationTests.NewTicket_StartsWithStatusNew [23 ms]
+  Passed HelpDesk.Tests.Tickets.TicketCreationTests.NewTicket_StoresCreationTimeFromClock [< 1 ms]
+Total tests: 3
+
+> dotnet test
+Passed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 2 ms - HelpDesk.Tests.dll (net8.0)
+
+> dotnet build -c Release
+    0 Warning(s)
+    0 Error(s)
+
+Result: all tests pass. The Ticket constructor now sets Status = New and
+CreatedAt = clock.GetUtcNow().

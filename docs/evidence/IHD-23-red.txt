@@ -1,0 +1,30 @@
+IHD-23 – Red step evidence
+Date: 2026-12-10
+Branch: IHD-23-new-ticket-status
+Command: dotnet test   (run from the solution folder, .NET SDK 8.0.428)
+Note: relevant part of the real console output; local folder paths shortened to <repo>.
+
+Test run for <repo>\HelpDesk.Tests\bin\Debug\net8.0\HelpDesk.Tests.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.40]     HelpDesk.Tests.Tickets.TicketCreationTests.NewTicket_StartsWithStatusNew [FAIL]
+[xUnit.net 00:00:00.40]     HelpDesk.Tests.Tickets.TicketCreationTests.NewTicket_StoresCreationTimeFromClock [FAIL]
+  Failed HelpDesk.Tests.Tickets.TicketCreationTests.NewTicket_StartsWithStatusNew [270 ms]
+  Error Message:
+   System.NotImplementedException : The method or operation is not implemented.
+  Stack Trace:
+     at HelpDesk.Core.Tickets.Ticket..ctor(TimeProvider clock) in <repo>\HelpDesk.Core\Tickets\Ticket.cs:line 7
+   at HelpDesk.Tests.Tickets.TicketCreationTests.NewTicket_StartsWithStatusNew() in <repo>\HelpDesk.Tests\Tickets\TicketCreationTests.cs:line 14
+  Failed HelpDesk.Tests.Tickets.TicketCreationTests.NewTicket_StoresCreationTimeFromClock [< 1 ms]
+  Error Message:
+   System.NotImplementedException : The method or operation is not implemented.
+  Stack Trace:
+     at HelpDesk.Core.Tickets.Ticket..ctor(TimeProvider clock) in <repo>\HelpDesk.Core\Tickets\Ticket.cs:line 7
+   at HelpDesk.Tests.Tickets.TicketCreationTests.NewTicket_StoresCreationTimeFromClock() in <repo>\HelpDesk.Tests\Tickets\TicketCreationTests.cs:line 22
+
+Failed!  - Failed:     2, Passed:     1, Skipped:     0, Total:     3, Duration: 284 ms - HelpDesk.Tests.dll (net8.0)
+
+Result: the build succeeded; both new tests fail with NotImplementedException because the
+Ticket constructor is not implemented yet (valid Red, not a compile error).
