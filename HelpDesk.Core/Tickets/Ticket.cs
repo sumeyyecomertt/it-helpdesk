@@ -2,21 +2,47 @@ namespace HelpDesk.Core.Tickets;
 
 public class Ticket
 {
+    // IHD-22 / SR-06: every ticket needs "what happened" and "where".
     public Ticket(TimeProvider clock, string whatHappened, string where)
+        : this(clock, whatHappened, where, TicketStatus.New)
+    {
+    }
+
+    // Creates a ticket that is already in the given status.
+    public Ticket(TimeProvider clock, string whatHappened, string where, TicketStatus status)
     {
         WhatHappened = Required(whatHappened, nameof(whatHappened), "What happened is required.");
         Where = Required(where, nameof(where), "Where is required.");
-        Status = TicketStatus.New;
+        Status = status;
         CreatedAt = clock.GetUtcNow();
     }
 
-    public TicketStatus Status { get; }
+    public TicketStatus Status { get; private set; }
 
     public DateTimeOffset CreatedAt { get; }
 
     public string WhatHappened { get; }
 
     public string Where { get; }
+
+    // The IT staff member holding the ticket (SR-13); null until the ticket is assigned.
+    public string? AssignedTechnician { get; private set; }
+
+    public void ChangeStatus(TicketStatus newStatus)
+    {
+        EnsureNotClosed();
+
+        Status = newStatus;
+    }
+
+    // IHD-26: assigning needs a technician; without one the ticket stays New (IHD-15).
+    public void Assign(string? technician)
+    {
+        EnsureTechnicianGiven(technician);
+
+        AssignedTechnician = technician;
+        Status = TicketStatus.InProgress;
+    }
 
     private static string Required(string value, string fieldName, string message)
     {
@@ -26,5 +52,23 @@ public class Ticket
         }
 
         return value;
+    }
+
+    private void EnsureNotClosed()
+    {
+        if (Status == TicketStatus.Closed)
+        {
+            throw new InvalidOperationException(
+                "Current status: Closed. Allowed next statuses: none.");
+        }
+    }
+
+    private void EnsureTechnicianGiven(string? technician)
+    {
+        if (string.IsNullOrWhiteSpace(technician))
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. A technician is required to assign the ticket.");
+        }
     }
 }
