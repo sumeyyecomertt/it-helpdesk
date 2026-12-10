@@ -46,6 +46,7 @@ public class Ticket
     // IHD-29: only the assigned technician can move the ticket to In Progress (SR-21, IHD-28).
     public void StartWork(string? technician)
     {
+        EnsureNotClosed();
         EnsureAssignedTo(technician);
 
         Status = TicketStatus.InProgress;
