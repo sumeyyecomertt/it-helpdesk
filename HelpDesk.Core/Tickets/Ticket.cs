@@ -4,7 +4,8 @@ public class Ticket
 {
     public Ticket(TimeProvider clock)
     {
-        throw new NotImplementedException();
+        Status = TicketStatus.New;
+        CreatedAt = clock.GetUtcNow();
     }
 
     public TicketStatus Status { get; }
