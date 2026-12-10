@@ -16,7 +16,7 @@ public class TicketAssignmentTests
     [InlineData("   ")]
     public void NewTicket_AssignWithoutTechnician_IsRejectedAndStaysNew(string? technician)
     {
-        var ticket = new Ticket(new FixedClock(FixedNow));
+        var ticket = CreateNewTicket();
 
         var error = Record.Exception(() => ticket.Assign(technician));
 
@@ -28,11 +28,13 @@ public class TicketAssignmentTests
     [Fact]
     public void NewTicket_AssignWithTechnician_SetsTechnicianAndMovesToInProgress()
     {
-        var ticket = new Ticket(new FixedClock(FixedNow));
+        var ticket = CreateNewTicket();
 
         ticket.Assign("Selin");
 
         Assert.Equal("Selin", ticket.AssignedTechnician);
         Assert.Equal(TicketStatus.InProgress, ticket.Status);
     }
+
+    private static Ticket CreateNewTicket() => new(new FixedClock(FixedNow));
 }
