@@ -13,8 +13,7 @@ public class TicketStartWorkTests
     [Fact]
     public void AssignedTicket_StartWorkByAssignedTechnician_MovesToInProgress()
     {
-        var ticket = new Ticket(new FixedClock(FixedNow), "Printer not working", "Room 101");
-        ticket.Assign("Selin");
+        var ticket = CreateTicketAssignedTo("Selin");
 
         ticket.StartWork("Selin");
 
@@ -25,8 +24,7 @@ public class TicketStartWorkTests
     [Fact]
     public void AssignedTicket_StartWorkByOtherTechnician_IsRejectedAndStaysNew()
     {
-        var ticket = new Ticket(new FixedClock(FixedNow), "Printer not working", "Room 101");
-        ticket.Assign("Selin");
+        var ticket = CreateTicketAssignedTo("Selin");
 
         var error = Record.Exception(() => ticket.StartWork("Okan"));
 
@@ -37,11 +35,21 @@ public class TicketStartWorkTests
     [Fact]
     public void UnassignedTicket_StartWork_IsRejectedAndStaysNew()
     {
-        var ticket = new Ticket(new FixedClock(FixedNow), "Printer not working", "Room 101");
+        var ticket = CreateNewTicket();
 
         var error = Record.Exception(() => ticket.StartWork("Selin"));
 
         Assert.IsType<InvalidOperationException>(error);
         Assert.Equal(TicketStatus.New, ticket.Status);
+    }
+
+    private static Ticket CreateNewTicket() =>
+        new(new FixedClock(FixedNow), "Printer not working", "Room 101");
+
+    private static Ticket CreateTicketAssignedTo(string technician)
+    {
+        var ticket = CreateNewTicket();
+        ticket.Assign(technician);
+        return ticket;
     }
 }
