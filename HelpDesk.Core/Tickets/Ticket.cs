@@ -22,7 +22,14 @@ public class Ticket
 
     public void Assign(string? technician)
     {
-        throw new NotImplementedException();
+        if (string.IsNullOrWhiteSpace(technician))
+        {
+            throw new InvalidOperationException(
+                "Current status: New. A technician is required to assign the ticket.");
+        }
+
+        AssignedTechnician = technician;
+        Status = TicketStatus.InProgress;
     }
 
             public void ChangeStatus(TicketStatus newStatus)
