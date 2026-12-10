@@ -18,11 +18,23 @@ public class Ticket
 
     public DateTimeOffset CreatedAt { get; }
 
-            public void ChangeStatus(TicketStatus newStatus)
+    // The IT staff member holding the ticket (SR-13); null until the ticket is assigned.
+    public string? AssignedTechnician { get; private set; }
+
+    public void ChangeStatus(TicketStatus newStatus)
     {
         EnsureNotClosed();
 
         Status = newStatus;
+    }
+
+    // IHD-26: assigning needs a technician; without one the ticket stays New (IHD-15).
+    public void Assign(string? technician)
+    {
+        EnsureTechnicianGiven(technician);
+
+        AssignedTechnician = technician;
+        Status = TicketStatus.InProgress;
     }
 
     private void EnsureNotClosed()
@@ -31,6 +43,15 @@ public class Ticket
         {
             throw new InvalidOperationException(
                 "Current status: Closed. Allowed next statuses: none.");
+        }
+    }
+
+    private void EnsureTechnicianGiven(string? technician)
+    {
+        if (string.IsNullOrWhiteSpace(technician))
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. A technician is required to assign the ticket.");
         }
     }
 }
