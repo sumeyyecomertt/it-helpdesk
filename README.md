@@ -42,3 +42,7 @@ Deferred: email integration, automatic machine diagnosis.
 - Every pull request is reviewed by another team member before merging.
 - Core business rules are developed with TDD (Red – Green – Refactor).
 - The author merges the pull request after approval (and a green CI run), then deletes the branch.
+
+  ## Product Goal
+
+Deliver a web-based IT help desk where employees report IT problems from any device and follow their status, and the IT team takes, tracks and closes every request under clear rules and response times, so that no request is lost and the IT Manager sees the workload at a glance.
