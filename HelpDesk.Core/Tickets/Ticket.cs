@@ -1,4 +1,4 @@
-namespace HelpDesk.Core.Tickets;
+﻿namespace HelpDesk.Core.Tickets;
 
 public class Ticket
 {
@@ -35,6 +35,12 @@ public class Ticket
 
         AssignedTechnician = technician;
         Status = TicketStatus.InProgress;
+    }
+
+    // IHD-30: a ticket with status Resolved can be moved to Closed (IHD-15).
+    public void Close()
+    {
+        throw new NotImplementedException();
     }
 
     private void EnsureNotClosed()
