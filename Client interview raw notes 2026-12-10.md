@@ -6,7 +6,7 @@
 |Format|Text interview, in Turkish; notes in English|
 |Interviewer|Sema Erol (Product Owner)|
 |Note-taker|Naciye Nur Akkuş|
-|Client role-player|Kemal Aydın, IT Manager, Aydın Lojistik A.Ş. |
+|Client |Kemal Aydın, IT Manager, Aydın Lojistik A.Ş. |
 |Questions|IHD-10 interview questions Q1–Q15|
 
 These are raw notes: the client's answers, question by question. They are not approved requirements.
