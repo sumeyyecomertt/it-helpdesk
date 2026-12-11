@@ -33,7 +33,7 @@ Release tag and source revision for final assessment: *to be added at release (S
 | --- | --- | --- |
 | Client profile and stakeholders | [IHD-8](https://salihasumeyyecomert.atlassian.net/browse/IHD-8) | [proposal.md – Client Profile, Stakeholders](proposal.md) · [interview-notes.md](elicitation/interview-notes.md) |
 | Interview questions | [IHD-10](https://salihasumeyyecomert.atlassian.net/browse/IHD-10) | [questions.md](elicitation/interview/questions.md) |
-| Client interview and notes | [IHD-18](https://salihasumeyyecomert.atlassian.net/browse/IHD-18), [IHD-19](https://salihasumeyyecomert.atlassian.net/browse/IHD-19) | [interview-notes.md](elicitation/interview-notes.md) |
+| Client interview and notes | [IHD-18](https://salihasumeyyecomert.atlassian.net/browse/IHD-18), [IHD-19](https://salihasumeyyecomert.atlassian.net/browse/IHD-19) | [interview-notes.md](elicitation/interview-notes.md) · [raw notes](../Client%20interview%20raw%20notes%202026-12-10.md) |
 | Document analysis | [IHD-11](https://salihasumeyyecomert.atlassian.net/browse/IHD-11) | [document-analysis.md](elicitation/document-analysis.md) |
 | Requirements table (user, system, NFR) | [IHD-24](https://salihasumeyyecomert.atlassian.net/browse/IHD-24) | [requirements.md](requirements/requirements.md) |
 | System requirements list (SR-01 – SR-35) | [IHD-9](https://salihasumeyyecomert.atlassian.net/browse/IHD-9) | [IT Help Desk - System Requirements.md](../IT%20Help%20Desk%20-%20System%20Requirements.md) |
@@ -41,7 +41,7 @@ Release tag and source revision for final assessment: *to be added at release (S
 | Detailed scenarios | [IHD-37](https://salihasumeyyecomert.atlassian.net/browse/IHD-37) | [scenarios.md](requirements/scenarios.md) |
 | Ticket status rules | [IHD-15](https://salihasumeyyecomert.atlassian.net/browse/IHD-15) | [ticket-status-rules.md](rules/ticket-status-rules.md) |
 | Decision table | [IHD-31](https://salihasumeyyecomert.atlassian.net/browse/IHD-31) | [decision-table-status-change.md](requirements/decision-table-status-change.md) |
-| Client review of requirements | [IHD-32](https://salihasumeyyecomert.atlassian.net/browse/IHD-32) | *pending – file to be added* |
+| Client review of requirements | [IHD-32](https://salihasumeyyecomert.atlassian.net/browse/IHD-32) | [requirements_review_with_the_client.md](../requirements_review_with_the_client.md) |
 | Traceability table | [IHD-34](https://salihasumeyyecomert.atlassian.net/browse/IHD-34) | [traceability.md](requirements/traceability.md) |
 
 ### Models
