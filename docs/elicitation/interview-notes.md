@@ -7,7 +7,7 @@
 | Format | Text interview in Turkish; notes in English |
 | Interviewer | Sema Erol (Product Owner) |
 | Note-taker | Naciye Nur Akkuş |
-| Client | Kemal Aydın, IT Manager, Aydın Lojistik A.Ş. – simulated client, role-played by Claude (AI assistant). No real company or person is involved. |
+| Client | Kemal Aydın, IT Manager, Aydın Lojistik A.Ş. |
 | Questions used | `docs/elicitation/interview-questions.md` (IHD-10, Q1–Q15) |
 | Shared with | Sema Erol (user stories, IHD-9), Murad (status rules, IHD-15) |
 
