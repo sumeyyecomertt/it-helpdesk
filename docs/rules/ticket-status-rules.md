@@ -1,87 +1,90 @@
-﻿# Ticket Status Transition Rules
+# Ticket Status Transition Rules (v1.1)
 
-**Source of truth for:** TDD unit/integration tests (`Core` & `Tests`), state diagram (Elif Sude Yılmaz), and decision table.  
-**Based on:** System Requirements (`SR-08`, `SR-13`–`SR-32`), Client Interview Questions (`Q7`–`Q14`), and Document Analysis (`RC-01`–`RC-08`, all currently unapproved).
+**Source of truth for:** TDD unit/integration tests (`Core` & `Tests`), state diagram (`docs/diagrams/ticket-state.drawio`), and decision table (`docs/requirements/decision-table-status-change.md`).
+**Based on:** `docs/requirements/requirements.md` (`SR-06`–`SR-08`, `SR-13`–`SR-32`, `SR-36`–`SR-46`) and `requirements_review_with_the_client.md` (`IHD-32`: `R1`, `R6`, `R7`, `R8`, `R9`, `R11`, `R12`, `R13`, `R15`).
 
-## 1. Valid States (SR-17)
+> **Sprint 1 vs. target v1.1 note:** This file defines the target v1.1 rules agreed after the client interview (`IHD-19`) and review (`IHD-32`). Partial Sprint 1 code (`IHD-29`) currently implements `Assign` (stays `New`) and `StartWork` (`New -> In Progress`) separately and uses the initial 5-status enum; Sprint 2 tasks can extend the code and diagrams incrementally against this v1.1 baseline without blocking current tests.
 
-A ticket is always in exactly one of these five statuses:
+## 1. Valid States (`SR-17`)
+
+A ticket is always in exactly one of these six statuses:
 - `New`
 - `In Progress`
 - `On Hold`
 - `Resolved`
-- `Closed`
+- `Closed` (terminal)
+- `Cancelled` (terminal)
 
-> **Note on `Assigned` and `Reopened` (to be confirmed with client):**  
-> `Assigned` and `Reopened` are **not** separate statuses in the current approved requirements (`SR-17`, `SR-18`). Instead:
-> - Taking/assigning a ticket sets its holder (`SR-13`, `SR-16`) while the ticket moves from `New` to `In Progress` (`SR-18`, `SR-21`).
-> - Reopening moves a ticket from `Resolved` back to `In Progress` with the same holder and increments `ReopenCount` (`SR-25`).  
-> Whether `Assigned` or `Reopened` should become explicit statuses is **to be confirmed with client**.
+> **Note on `Assigned` and `Reopened`:**
+> `Assigned` and `Reopened` are **not** separate statuses (`SR-17`, `SR-18`).
+> - Taking an untaken `New` ticket sets its single IT staff holder and moves it to `In Progress` (`SR-13`, `SR-18`, `IHD-32 R6`).
+> - Reopening moves a `Resolved` ticket back to `In Progress` and increments `ReopenCount` (`SR-25`, `SR-26`).
 
 ---
 
-## 2. Allowed Transitions
+## 2. Allowed Transitions (`SR-18`)
 
-| From | To | Allowed role | Condition |
+| From | To | Allowed role | Condition & side effects |
 | --- | --- | --- | --- |
-| *(None — Creation)* | `New` | Requester | Required fields `what happened` and `where` are non-empty (`SR-06`); priority is `Urgent` or `Normal` (defaults to `Normal`, `SR-07`). Saved with unique number and creation timestamp (`SR-08`). |
-| `New` | `In Progress` | IT staff (holder) | IT staff member holds the ticket (`SR-13`, `SR-21`). Only one IT staff member can hold a ticket at a time; on concurrent take requests, only the first succeeds (`SR-14`). |
-| `In Progress` | `On Hold` | IT staff (holder) | Only the IT staff member currently holding the ticket can perform this transition (`SR-21`). *Whether a hold reason is mandatory (`RC-01`, `Q9`) is to be confirmed with client.* |
-| `On Hold` | `In Progress` | IT staff (holder) | Only the IT staff member currently holding the ticket can resume work (`SR-21`). |
-| `In Progress` | `Resolved` | IT staff (holder) | Only the IT staff member currently holding the ticket can resolve it (`SR-21`). Side effect: creates a simulated SMS notification for the requester (`SR-22`). |
-| `Resolved` | `Closed` | Requester (ticket owner) | Requester answers `Confirm` (`SR-23`, `SR-24`). |
-| `Resolved` | `Closed` | System (automatic) | 2 business days (`SR-30`, **to be confirmed with client**) have elapsed since moving to `Resolved` with either no answer or `Not tested yet` (`SR-27`). `Not tested yet` does **not** restart the 2-business-day timer (`SR-27`). |
-| `Resolved` | `In Progress` | Requester (ticket owner) | Requester answers `Not solved` **and** `ReopenCount < 2` (`SR-25`, `SR-26`). Keeps the same IT staff holder and increments `ReopenCount` by 1 (`SR-25`). *Reopen limit of 2 (`SR-26`) is to be confirmed with client.* |
+| *(None — Creation)* | `New` | Requester | Required fields `what happened` and `where` are non-empty (`SR-06`); priority is `Urgent` or `Normal` (defaults to `Normal`, `SR-07`). Saved with a short sequential ticket number and creation timestamp (`SR-08`, `IHD-32 R3`). |
+| `New` | `In Progress` | IT staff (holder) | IT staff member takes the untaken `New` ticket (becomes the sole holder and moves it to `In Progress` immediately, `SR-13`, `SR-21`, `IHD-32 R6`). Only one IT staff member can hold a ticket at a time; on concurrent take requests, only the first succeeds (`SR-14`). *(Note: Sprint 1 `IHD-29` code currently splits `Assign` and `StartWork` as two steps.)* |
+| `New` | `Cancelled` | Requester (ticket owner) | Requester cancels their own ticket while it is still `New` (before IT starts work, `SR-38`). `Cancelled` tickets are excluded from response-time and resolution-time metrics (`SR-35`). |
+| `In Progress` | `On Hold` | IT staff (holder) | Only the IT staff member currently holding the ticket (`SR-21`). Requires a hold reason visible to the requester: `waiting for part`, `waiting for user`, or `waiting for external company` (`SR-36`). Time `On Hold` does not count toward response or resolution time (`SR-46`). |
+| `On Hold` | `In Progress` | IT staff (holder) | Holder manually resumes work (`SR-21`, `SR-37`). Required path for `waiting for part` and `waiting for external company`. |
+| `On Hold` | `In Progress` | System (automatic, triggered by Requester owner) | Hold reason is `waiting for user` **and** the requester adds a note or photo (`SR-37`, `IHD-32 R1/R11`). Moves automatically to `In Progress` and notifies the holder. |
+| `In Progress` | `Resolved` | IT staff (holder) or IT Manager | Holder or IT Manager marks the ticket resolved (`SR-21`). Side effect: creates a simulated SMS notification and an on-screen notification for the requester (`SR-22`, `IHD-32 R7`). |
+| `Resolved` | `Closed` | Requester (ticket owner) | Requester answers `Confirm` (`SR-23`, `SR-24`). For `New employee / request` tickets, the person who requested the work confirms (`SR-24`). |
+| `Resolved` | `Closed` | System (automatic) | Configurable closing period (default **2 business days**, Mon–Fri 08:30–17:30 excluding public holidays) has elapsed since `Resolved` with no answer or `Not tested yet` (`SR-27`, `SR-30`, `SR-32`, `IHD-32 R9`). `Not tested yet` does **not** restart the timer. A reminder is sent after 1 business day (`SR-44`). |
+| `New`, `In Progress`, `On Hold`, or `Resolved` | `Closed` | IT Manager or Fixed Deputy (Murat) | Direct closing without requester confirmation (`SR-18`, `SR-40`, `SR-41`, `IHD-32 R12/R13`). Allowed only for duplicates, requesters who have left the company, or tickets opened by mistake. Requires a reason shown to the requester; for duplicates, the reason must name the original ticket number (`IHD-32 R12`). |
+| `Resolved` | `In Progress` | Requester (ticket owner) | Requester answers `Not solved` with a required short explanation (`SR-23`, `SR-25`).<br>• **1st & 2nd `Not solved` (`ReopenCount < 2`):** returns to `In Progress` with the **same holder** and increments `ReopenCount` by 1 (`SR-25`, `SR-26`, `IHD-32 R8`).<br>• **3rd `Not solved` (`ReopenCount >= 2`):** **not rejected** — moves to `In Progress`, **removes the current holder**, **assigns to the IT Manager**, **flags** the ticket on the dashboard, and increments `ReopenCount` (`SR-26`, `SR-33`, `IHD-32 R8`). |
 
 ---
 
-## 3. Forbidden Transitions
+## 3. Forbidden Transitions (`SR-19`, `SR-20`, `SR-28`)
 
 Every transition not listed in Section 2 is **rejected**. On rejection, the ticket's status remains unchanged, no history entry is recorded (`SR-31`), and the error message states the current status and the allowed next statuses (`SR-19`).
 
-| From | To | Allowed role | Condition |
+| From | To | Role | Reason |
 | --- | --- | --- | --- |
-| `Closed` | Any state (`New`, `In Progress`, `On Hold`, `Resolved`, `Closed`) | None (forbidden for all roles) | `Closed` is a terminal state. A closed ticket cannot be changed (`SR-20`) and requester answers to it are rejected (`SR-28`). |
-| `New` | `On Hold`, `Resolved`, `Closed` | None (forbidden for all roles) | Cannot skip `In Progress` (`SR-18`, `SR-19`). *Requester cancellation of a `New` ticket (`RC-02`) is not approved — to be confirmed with client.* |
-| `On Hold` | `Resolved`, `Closed`, `New` | None (forbidden for all roles) | Must return to `In Progress` before resolving or closing (`SR-18`, `SR-19`). |
-| `In Progress` | `Closed`, `New` | None (forbidden for all roles) | Must move to `Resolved` for requester confirmation before closing (`SR-18`, `SR-19`). *Direct closing by IT Manager/IT staff (`Q10`) is to be confirmed with client.* |
-| `Resolved` | `On Hold`, `New` | None (forbidden for all roles) | Only `Closed` or `In Progress` are valid next states from `Resolved` (`SR-18`, `SR-19`). |
-| `Resolved` | `In Progress` | Requester (ticket owner) | **Forbidden when `ReopenCount >= 2`** (3rd `Not solved` answer). Request is rejected, status stays `Resolved`, and ticket is flagged for the IT Manager (`SR-26`, **to be confirmed with client**). |
-| `New`, `In Progress`, `On Hold` | `In Progress`, `On Hold`, `Resolved` | Requester, IT Manager, or non-holding IT staff | Forbidden: only the IT staff member currently holding the ticket may move it to `In Progress`, `On Hold`, or `Resolved` (`SR-21`). *(IT Manager may reassign the holder per `SR-16`, which does not change status.)* |
-| `Resolved` | `Closed` or `In Progress` | IT staff, IT Manager, or other requesters | Forbidden: only the ticket's own requester can submit `Confirm`, `Not solved`, or `Not tested yet` (`SR-23`, `SR-24`, `SR-25`). *(Automatic closing by System after 2 business days is allowed per `SR-27`.)* |
+| `Closed` | Any state | All roles | `Closed` is terminal (`SR-20`). Requester answers to a closed ticket are rejected (`SR-28`). A returning issue must be opened as a new ticket (optionally linked, `SR-45`). |
+| `Cancelled` | Any state | All roles | `Cancelled` is terminal (`SR-20`). |
+| `New` | `New`, `On Hold`, `Resolved` | All roles | Cannot skip `In Progress` (`SR-18`, `SR-19`). |
+| `In Progress` | `New`, `In Progress`, `Cancelled` | All roles | Cannot return to `New` via status change or cancel after IT starts work (`SR-18`, `SR-38`). |
+| `On Hold` | `New`, `On Hold`, `Resolved`, `Cancelled` | All roles | Must return to `In Progress` before resolving; cannot cancel after work started (`SR-18`, `SR-19`, `SR-38`). |
+| `Resolved` | `New`, `On Hold`, `Resolved`, `Cancelled` | All roles | Only `Closed` or `In Progress` are valid next states from `Resolved` (`SR-18`, `SR-19`). |
+| `New`, `In Progress`, `On Hold` | `In Progress` or `On Hold` | Non-holding IT staff, Requester, IT Manager, Fixed Deputy, System (except `SR-37` auto-resume) | Only the holding IT staff member moves a ticket to `In Progress` or `On Hold` (`SR-21`), except automatic return from `On Hold (waiting for user)` (`SR-37`). |
+| `In Progress` | `Resolved` | Non-holding IT staff, Requester, Fixed Deputy (unless holder), System | Only the holding IT staff member or the IT Manager may resolve a ticket (`SR-21`). |
+| `In Progress` | `On Hold` | IT staff (holder) | Missing or invalid hold reason (`SR-36`). |
+| `New`, `In Progress`, `On Hold`, `Resolved` | `Closed` | IT Manager or Fixed Deputy | Missing direct-closing reason, or duplicate without original ticket number (`SR-40`, `IHD-32 R12`). |
+| `New`, `In Progress`, `On Hold` | `Closed` | Requester, regular IT staff, System | Direct closing without confirmation is restricted to IT Manager and Fixed Deputy (`SR-40`, `SR-41`, `IHD-32 R13`). |
+| `Resolved` | `Closed` | Regular IT staff or other requesters | Only the ticket owner (`Confirm`), System (auto-close), or IT Manager/Fixed Deputy (direct close with reason) may close (`SR-23`, `SR-24`, `SR-27`, `SR-40`). |
+| `Resolved` | `In Progress` | Requester (owner) | Missing short explanation on `Not solved`, or answer is missing / not `Not solved` (`SR-23`, `SR-25`). |
+| `Resolved` | `In Progress` | IT staff, IT Manager, Fixed Deputy, other requesters, System | Only the ticket owner may reopen a `Resolved` ticket via `Not solved` (`SR-23`, `SR-25`). |
 
 ---
 
-## 4. Cross-Cutting Rules (Audit, Clock & Deadlines)
+## 4. Cross-Cutting Rules (Audit, Clock, Deadlines & Non-Status Operations)
 
-- **Audit history (`SR-31`):** Every successful status change records `old status`, `new status`, `role`, and `date/time`. Rejected transitions are **not** recorded.
-- **Adjustable clock (`SR-32`):** All timestamps, business-day calculations, overdue checks, and auto-close timers must use a single injectable/adjustable clock source.
-- **Overdue rule (`SR-29`, `SR-30` — to be confirmed with client):** A `New` ticket not moved to `In Progress` within **1 working hour** (`Urgent`) or **1 business day** (`Normal`) is marked overdue. Business days are currently Monday–Friday, working hours 09:00–18:00.
-- **Reassignment (`SR-16`):** The IT Manager can reassign a ticket to another IT staff member; this changes the holder without performing a status transition.
+- **Audit history (`SR-31`):** Every successful change of status, priority, type, or holder records `old value`, `new value`, `user`, and `date/time`. Rejected changes are **not** recorded.
+- **Adjustable clock (`SR-32`):** All timestamps, business-day calculations, overdue checks, hold alerts, and auto-close timers use a single injectable/adjustable clock source.
+- **Working hours & calendar (`SR-30`, `IHD-32 R9`):** Business days are **Monday–Friday**, working hours **08:30–17:30** (lunch break not deducted). Official 2026–2027 public holidays are pre-loaded and excluded. Tickets created outside working hours start their clock at 08:30 on the next working day (`SR-29`).
+- **Overdue rule & alerts (`SR-29`, `SR-42`, `IHD-32 R14`):** A `New` ticket not moved to `In Progress` within **30 working minutes** (`Urgent`) or **4 working hours** (`Normal`) is marked overdue. Urgent overdue notifies IT Manager, deputy, and all IT staff (simulated SMS); Normal overdue shows an on-screen warning to IT Manager and deputy. Requester is not notified; priority does not rise automatically.
+- **Long hold escalation (`SR-43`, `IHD-32 R15`):** A ticket staying `On Hold` for **more than 5 business days** (using the same Mon–Fri, public-holidays-excluded calendar; closes `O6`) notifies and flags the IT Manager and deputy.
+- **Fixed deputy (`SR-41`, `IHD-32 R13`):** Murat is a **fixed deputy** who always holds assignment, reassignment, and direct closing rights and receives manager notifications (closes `O5`).
+- **Non-status holder operations (`SR-16`, `SR-39`):**
+  - **Assign / Reassign (`SR-16`, `SR-41`):** IT Manager or Fixed Deputy assigns an untaken ticket or reassigns any ticket to another IT staff member while keeping notes and history.
+  - **Release to pool (`SR-39`):** The holding IT staff member may release a ticket back to the untaken list with a short note, but may not assign it directly to a colleague.
 
 ---
 
 ## 5. Testable Rules for TDD & Decision Table
 
-1. **T1 — Valid happy-path transitions (`SR-18`, `SR-21`, `SR-24`):** Holding IT staff moves `New → In Progress → On Hold → In Progress → Resolved` (SMS triggered on `Resolved`, `SR-22`), and requester answers `Confirm` to move `Resolved → Closed`.
-2. **T2 — Invalid transition rejection & error format (`SR-19`, `SR-31`):** Attempting any unlisted transition (e.g., `New → Resolved` or `On Hold → Closed`) is rejected, leaves the status unchanged, writes no history entry, and returns an error stating the current status and allowed next statuses.
-3. **T3 — Terminal `Closed` state (`SR-20`, `SR-28`):** Any status change attempt or requester answer (`Confirm`, `Not solved`, `Not tested yet`) on a `Closed` ticket is rejected.
-4. **T4 — Holder-only permission (`SR-21`):** An IT staff member who does **not** hold the ticket (or a requester / IT Manager) is rejected when trying to move the ticket to `In Progress`, `On Hold`, or `Resolved`.
-5. **T5 — Concurrent take protection (`SR-13`, `SR-14`):** When two IT staff members attempt to take the same `New` ticket simultaneously, only the first succeeds and the second is rejected.
-6. **T6 — Reopen limit and manager flag (`SR-25`, `SR-26` — limit to be confirmed with client):** The 1st and 2nd `Not solved` answers move `Resolved → In Progress` with the same holder and increment `ReopenCount` (`1`, then `2`). A 3rd `Not solved` answer is rejected, keeps the ticket in `Resolved`, and flags it for the IT Manager.
-7. **T7 — Auto-close timer and `Not tested yet` (`SR-27`, `SR-30`, `SR-32`):** A `Resolved` ticket with no answer closes automatically after 2 business days (Mon–Fri, 09:00–18:00). Submitting `Not tested yet` before the deadline does **not** reset the 2-business-day timer.
-8. **T8 — Overdue detection (`SR-29`, `SR-30`, `SR-32` — targets to be confirmed with client):** A `New` ticket remaining unstarted past 1 working hour (`Urgent`) or 1 business day (`Normal`) is marked overdue using the adjustable clock.
-
----
-
-## 6. Open Points (To Be Confirmed with Client)
-
-| Item | Related Ref | Current Assumption | Status |
-| --- | --- | --- | --- |
-| Reopen limit | `SR-26`, `Q11` | Max 2 reopens; 3rd `Not solved` rejected & flagged to IT Manager | To be confirmed with client |
-| Response time targets (overdue) | `SR-29`, `Q13` | 1 working hour (`Urgent`), 1 business day (`Normal`) | To be confirmed with client |
-| Business days, working hours & public holidays | `SR-30`, `RC-04`, `Q13` | Mon–Fri, 09:00–18:00; public holiday exclusions not yet in baseline | To be confirmed with client |
-| Separate `Assigned` / `Reopened` statuses | `SR-17`, `IHD-15` | Not separate statuses (handled via holder field and `ReopenCount`) | To be confirmed with client |
-| Mandatory `On Hold` reason & timer pause | `RC-01`, `RC-03`, `Q9` | Not required in baseline; `On Hold` pause on resolution time not approved | To be confirmed with client |
-| Direct closing by IT Manager / IT staff | `Q10` | Only requester (`Confirm`) or System (auto-close) can close | To be confirmed with client |
-| Requester cancel on `New` / `Not solved` reason / configurable auto-close / Manager direct assign | `RC-02`, `RC-05`, `RC-06`, `RC-08`, `Q7`, `Q12` | All candidate requirements (`RC-01`–`RC-08`) are currently **Not approved** | To be confirmed with client |
+1. **T1 — Valid happy-path transitions (`SR-18`, `SR-21`, `SR-24`, `SR-36`):** Holding IT staff moves `New -> In Progress -> On Hold` (with valid hold reason) `-> In Progress -> Resolved` (simulated SMS + on-screen notification, `SR-22`), and requester answers `Confirm` to move `Resolved -> Closed`. IT Manager may also move `In Progress -> Resolved`.
+2. **T2 — Invalid transition rejection & error format (`SR-19`, `SR-31`):** Any unlisted transition is rejected, leaves status unchanged, writes no audit entry, and returns an error stating the current status and allowed next statuses.
+3. **T3 — Terminal `Closed` and `Cancelled` states (`SR-20`, `SR-28`):** Any status change or requester answer on a `Closed` or `Cancelled` ticket is rejected.
+4. **T4 — Role & holder permissions (`SR-21`, `SR-38`, `SR-40`, `SR-41`):** Non-holding IT staff cannot move a ticket to `In Progress`, `On Hold`, or `Resolved`; only the ticket owner can cancel a `New` ticket; only IT Manager or Fixed Deputy can direct-close with a required reason (and original ticket number for duplicates).
+5. **T5 — Concurrent take protection (`SR-13`, `SR-14`, `IHD-32 R6`):** When two IT staff members take the same `New` ticket simultaneously, only the first succeeds and the second is rejected.
+6. **T6 — Reopen explanation & 3rd-reopen escalation (`SR-25`, `SR-26`, `IHD-32 R8`):** `Not solved` without a short explanation is rejected. The 1st and 2nd `Not solved` move `Resolved -> In Progress` with the same holder (`ReopenCount` becomes `1`, then `2`). The 3rd `Not solved` moves `Resolved -> In Progress`, removes the current holder, assigns the ticket to the IT Manager, and flags it on the dashboard.
+7. **T7 — Auto-close timer, reminder & `Not tested yet` (`SR-27`, `SR-30`, `SR-32`, `SR-44`):** After 1 business day without an answer, a reminder is sent. After the configurable closing period (default 2 business days, Mon–Fri 08:30–17:30 excluding public holidays) with no answer or `Not tested yet`, System moves `Resolved -> Closed`. `Not tested yet` does not reset the timer.
+8. **T8 — Overdue & long-hold detection (`SR-29`, `SR-30`, `SR-32`, `SR-43`, `SR-46`):** A `New` ticket unstarted past 30 working minutes (`Urgent`) or 4 working hours (`Normal`) is marked overdue; `On Hold` time is excluded from timers; staying `On Hold` more than 5 business days flags the IT Manager.
+9. **T9 — Automatic resume from `On Hold` (`SR-36`, `SR-37`):** Moving to `On Hold` requires a valid reason. When reason is `waiting for user` and the requester adds a note or photo, System moves `On Hold -> In Progress` and notifies the holder; `waiting for part` and `waiting for external company` resume only manually by the holder.
