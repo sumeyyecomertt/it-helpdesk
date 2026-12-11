@@ -3,7 +3,7 @@
 |Item|Detail|
 |-|-|
 |Jira task|IHD-32 – Requirements review with the client|
-|Review date|10 December 2026, about 23:30–23:41|
+|Review date| 28 November 2026, about 20:30–23:41|
 |Format|Text session in Turkish; notes in English|
 |Participants|Sema Erol (Product Owner, led the review), Naciye Nur Akkuş (notes)|
 |Client|Kemal Aydın, IT Manager, Aydın Lojistik A.Ş.|
@@ -48,7 +48,7 @@
 
 ## Sprint 1 Review invitation
 
-The client was invited to the **Sprint 1 Review on 16 December 2026 at 13:00** and accepted. The meeting link (Google Meet) will be sent one day before.
+The client was invited to the **Sprint 1 Review on 4 December 2026 at 13:00** and accepted. The meeting link (Google Meet) will be sent one day before.
 
 ## Next steps
 
