@@ -31,7 +31,7 @@ Release tag and source revision for final assessment: *to be added at release (S
 
 | Evidence | Jira | File |
 | --- | --- | --- |
-| Client profile and stakeholders | [IHD-8](https://salihasumeyyecomert.atlassian.net/browse/IHD-8) | [client-profile.md](client-profile.md) |
+| Client profile and stakeholders | [IHD-8](https://salihasumeyyecomert.atlassian.net/browse/IHD-8) | [proposal.md – Client Profile, Stakeholders](proposal.md) · [interview-notes.md](elicitation/interview-notes.md) |
 | Interview questions | [IHD-10](https://salihasumeyyecomert.atlassian.net/browse/IHD-10) | [questions.md](elicitation/interview/questions.md) |
 | Client interview and notes | [IHD-18](https://salihasumeyyecomert.atlassian.net/browse/IHD-18), [IHD-19](https://salihasumeyyecomert.atlassian.net/browse/IHD-19) | [interview-notes.md](elicitation/interview-notes.md) |
 | Document analysis | [IHD-11](https://salihasumeyyecomert.atlassian.net/browse/IHD-11) | [document-analysis.md](elicitation/document-analysis.md) |
@@ -41,7 +41,7 @@ Release tag and source revision for final assessment: *to be added at release (S
 | Detailed scenarios | [IHD-37](https://salihasumeyyecomert.atlassian.net/browse/IHD-37) | [scenarios.md](requirements/scenarios.md) |
 | Ticket status rules | [IHD-15](https://salihasumeyyecomert.atlassian.net/browse/IHD-15) | [ticket-status-rules.md](rules/ticket-status-rules.md) |
 | Decision table | [IHD-31](https://salihasumeyyecomert.atlassian.net/browse/IHD-31) | [decision-table-status-change.md](requirements/decision-table-status-change.md) |
-| Client review of requirements | [IHD-32](https://salihasumeyyecomert.atlassian.net/browse/IHD-32) | [requirements-review.md](elicitation/requirements-review.md) |
+| Client review of requirements | [IHD-32](https://salihasumeyyecomert.atlassian.net/browse/IHD-32) | *pending – file to be added* |
 | Traceability table | [IHD-34](https://salihasumeyyecomert.atlassian.net/browse/IHD-34) | [traceability.md](requirements/traceability.md) |
 
 ### Models
