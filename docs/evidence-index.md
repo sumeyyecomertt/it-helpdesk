@@ -32,10 +32,11 @@ Release tag and source revision for final assessment: *to be added at release (S
 | Evidence | Jira | File |
 | --- | --- | --- |
 | Client profile and stakeholders | [IHD-8](https://salihasumeyyecomert.atlassian.net/browse/IHD-8) | [client-profile.md](client-profile.md) |
-| Interview questions | [IHD-10](https://salihasumeyyecomert.atlassian.net/browse/IHD-10) | [interview-questions.md](elicitation/interview-questions.md) |
+| Interview questions | [IHD-10](https://salihasumeyyecomert.atlassian.net/browse/IHD-10) | [questions.md](elicitation/interview/questions.md) |
 | Client interview and notes | [IHD-18](https://salihasumeyyecomert.atlassian.net/browse/IHD-18), [IHD-19](https://salihasumeyyecomert.atlassian.net/browse/IHD-19) | [interview-notes.md](elicitation/interview-notes.md) |
 | Document analysis | [IHD-11](https://salihasumeyyecomert.atlassian.net/browse/IHD-11) | [document-analysis.md](elicitation/document-analysis.md) |
-| System requirements | [IHD-24](https://salihasumeyyecomert.atlassian.net/browse/IHD-24) | [IT Help Desk - System Requirements.md](../IT%20Help%20Desk%20-%20System%20Requirements.md) |
+| Requirements table (user, system, NFR) | [IHD-24](https://salihasumeyyecomert.atlassian.net/browse/IHD-24) | [requirements.md](requirements/requirements.md) |
+| System requirements list (SR-01 – SR-35) | [IHD-9](https://salihasumeyyecomert.atlassian.net/browse/IHD-9) | [IT Help Desk - System Requirements.md](../IT%20Help%20Desk%20-%20System%20Requirements.md) |
 | Change log | [IHD-25](https://salihasumeyyecomert.atlassian.net/browse/IHD-25) | [change-log.md](requirements/change-log.md) |
 | Detailed scenarios | [IHD-37](https://salihasumeyyecomert.atlassian.net/browse/IHD-37) | [scenarios.md](requirements/scenarios.md) |
 | Ticket status rules | [IHD-15](https://salihasumeyyecomert.atlassian.net/browse/IHD-15) | [ticket-status-rules.md](rules/ticket-status-rules.md) |
@@ -59,7 +60,7 @@ Release tag and source revision for final assessment: *to be added at release (S
 | CI pipeline | Elif Özkanat | [IHD-14](https://salihasumeyyecomert.atlassian.net/browse/IHD-14) | [PR](https://github.com/sumeyyecomertt/it-helpdesk/pulls?q=is%3Apr+IHD-14) |
 | Test result publishing in CI | Elif Özkanat | [IHD-21](https://salihasumeyyecomert.atlassian.net/browse/IHD-21) | [PR](https://github.com/sumeyyecomertt/it-helpdesk/pulls?q=is%3Apr+IHD-21) |
 | TDD: missing "what happened" or "where" is rejected (SR-06) | Saliha Sümeyye Cömert | [IHD-22](https://salihasumeyyecomert.atlassian.net/browse/IHD-22) | [PR](https://github.com/sumeyyecomertt/it-helpdesk/pulls?q=is%3Apr+IHD-22) |
-| TDD: new ticket starts with status New (SR-08) | Sema Erol | [IHD-23](https://salihasumeyyecomert.atlassian.net/browse/IHD-23) | [PR](https://github.com/sumeyyecomertt/it-helpdesk/pulls?q=is%3Apr+IHD-23) |
+| TDD: new ticket starts with status New (SR-08) | Sema Erol | [IHD-23](https://salihasumeyyecomert.atlassian.net/browse/IHD-23) | [PR](https://github.com/sumeyyecomertt/it-helpdesk/pulls?q=is%3Apr+IHD-23) · [Red output](evidence/IHD-23-red.txt) · [Green output](evidence/IHD-23-green.txt) |
 | TDD: assignment without technician is rejected | Naciye Nur Akkuş | [IHD-26](https://salihasumeyyecomert.atlassian.net/browse/IHD-26) | [PR](https://github.com/sumeyyecomertt/it-helpdesk/pulls?q=is%3Apr+IHD-26) |
 | TDD: assigned ticket can move to In Progress | Elif Özkanat | [IHD-29](https://salihasumeyyecomert.atlassian.net/browse/IHD-29) | [PR](https://github.com/sumeyyecomertt/it-helpdesk/pulls?q=is%3Apr+IHD-29) |
 | TDD: resolved ticket can be closed | Murad Maharramlı | [IHD-30](https://salihasumeyyecomert.atlassian.net/browse/IHD-30) | [PR](https://github.com/sumeyyecomertt/it-helpdesk/pulls?q=is%3Apr+IHD-30) |
