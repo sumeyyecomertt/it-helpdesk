@@ -10,8 +10,10 @@
 
 ## What went well
 
-- [İyi giden 1]
-- [İyi giden 2]
+Every pull request was reviewed by another member and CI ran on every change.
+Each member completed at least one TDD cycle, and the first working API was ready by the end of the Sprint.
+The Jira task descriptions made it clear what each member had to deliver and where.
+The client interview gave concrete rules that were turned into requirements and tests.
 
 ## What did not go well
 
