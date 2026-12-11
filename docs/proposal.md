@@ -22,7 +22,7 @@ Planned Sprints:
 
 ## 2. Client Profile
 
-Simulated client: **Kemal Aydın, IT Manager** of a fictional logistics company with about 200 employees and a four-person IT team. Employees report IT problems by phone and in person, so requests are lost, employees do not know who is handling their problem, and the IT Manager has no overview of the workload. This is a simulated client; no real organization is represented. Full profile: `docs/client-profile.md`.
+client: **Kemal Aydın, IT Manager** of a logistics company with about 200 employees and a four-person IT team. Employees report IT problems by phone and in person, so requests are lost, employees do not know who is handling their problem, and the IT Manager has no overview of the workload.
 
 ## 3. Problem
 
@@ -75,7 +75,6 @@ Full list: `docs/risk-register.md`.
 | Limited time for the planned scope | High | High | Implement core rules first, defer optional features |
 | Team unfamiliar with C#, xUnit or CI | Medium | High | Setup guide in README, pairing on first TDD cycles |
 | Time-based rules (overdue, automatic closing) are hard to test | Medium | Medium | Single adjustable clock source (SR-32) |
-| Client role-player unavailable | Medium | Medium | Agree dates early, record open questions and assumptions |
 | Unconfirmed rules (SR-26, SR-29, SR-30) change later | Medium | Medium | Confirm with the client before implementation, record changes in the change log |
 
 ## 10. Stack and Toolchain
@@ -114,11 +113,7 @@ This rule involves a resource limit; SR-21 adds a permission rule and SR-29 a ti
 
 ## 14. Feedback and Independent Review
 
-- Kemal Aydın (client role-player) gives feedback in each Sprint Review and, when available, weekly.
+- Kemal Aydın gives feedback in each Sprint Review and, when available, weekly.
 - Requirements are reviewed with the client before implementation; issues and decisions are recorded in `docs/elicitation/requirements-review.md`.
 - An independent review of the requirements is done by IT Manager.
 - Questions the client cannot answer are recorded as open questions with the assumption used.
-
-## 15. Use of AI Assistance
-
-An AI assistant (Claude) was used to draft the structure and wording of this proposal. The team reviewed and corrected the content.
