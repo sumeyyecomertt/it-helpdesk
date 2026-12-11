@@ -25,7 +25,7 @@ Release tag and source revision for final assessment: *to be added at release (S
 | Definition of Done | [IHD-17](https://salihasumeyyecomert.atlassian.net/browse/IHD-17) | [definition-of-done.md](definition-of-done.md) |
 | Product backlog and user stories | [IHD-9](https://salihasumeyyecomert.atlassian.net/browse/IHD-9), [IHD-20](https://salihasumeyyecomert.atlassian.net/browse/IHD-20) | Jira backlog |
 | Meeting notes | – | [meetings](meetings) |
-| Sprint 1 Review and Retrospective | [IHD-36](https://salihasumeyyecomert.atlassian.net/browse/IHD-36) | *pending* |
+| Sprint 1 Review and Retrospective | [IHD-36](https://salihasumeyyecomert.atlassian.net/browse/IHD-36) | [sprint-1-review.md](meetings/sprint-1-review.md) · [sprint-1-retrospective.md](meetings/sprint-1-retrospective.md) |
 
 ### Client and requirements
 
