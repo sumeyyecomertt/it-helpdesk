@@ -56,17 +56,8 @@ public class Ticket
     // IHD-51 / SR-13: IT staff take a New ticket; it gets a holder and moves to In Progress.
     public void Take(string staffMember, UserRole role)
     {
-        if (role != UserRole.Technician)
-        {
-            throw new InvalidOperationException(
-                $"Current status: {Status}. Only IT staff can take a ticket.");
-        }
-
-        if (AssignedTechnician is not null)
-        {
-            throw new InvalidOperationException(
-                $"Current status: {Status}. The ticket is already held by {AssignedTechnician}.");
-        }
+        EnsureItStaff(role);
+        EnsureNotHeld();
 
         AssignedTechnician = staffMember;
         Status = TicketStatus.InProgress;
@@ -126,6 +117,25 @@ public class Ticket
         {
             throw new InvalidOperationException(
                 $"Current status: {Status}. Only a Resolved ticket can be closed.");
+        }
+    }
+
+    
+    private void EnsureItStaff(UserRole role)
+    {
+        if (role != UserRole.Technician)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only IT staff can take a ticket.");
+        }
+    }
+
+    private void EnsureNotHeld()
+    {
+        if (AssignedTechnician is not null)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. The ticket is already held by {AssignedTechnician}.");
         }
     }
 }
