@@ -1,5 +1,6 @@
 ﻿namespace HelpDesk.Core.Tickets;
 
+using HelpDesk.Core.Users;
 public class Ticket
 {
     // IHD-22 / SR-06: every ticket needs "what happened" and "where".
@@ -50,6 +51,11 @@ public class Ticket
         EnsureAssignedTo(technician);
 
         Status = TicketStatus.InProgress;
+    }
+
+        // IHD-51 / SR-13: IT staff take a New ticket; it gets a holder and moves to In Progress.
+    public void Take(string staffMember, UserRole role)
+    {
     }
 
     // IHD-30: a ticket with status Resolved can be moved to Closed (IHD-15).
