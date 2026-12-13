@@ -53,9 +53,23 @@ public class Ticket
         Status = TicketStatus.InProgress;
     }
 
-        // IHD-51 / SR-13: IT staff take a New ticket; it gets a holder and moves to In Progress.
+    // IHD-51 / SR-13: IT staff take a New ticket; it gets a holder and moves to In Progress.
     public void Take(string staffMember, UserRole role)
     {
+        if (role != UserRole.Technician)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only IT staff can take a ticket.");
+        }
+
+        if (AssignedTechnician is not null)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. The ticket is already held by {AssignedTechnician}.");
+        }
+
+        AssignedTechnician = staffMember;
+        Status = TicketStatus.InProgress;
     }
 
     // IHD-30: a ticket with status Resolved can be moved to Closed (IHD-15).
