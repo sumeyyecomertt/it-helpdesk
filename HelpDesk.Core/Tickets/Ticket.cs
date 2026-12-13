@@ -1,5 +1,6 @@
 ﻿namespace HelpDesk.Core.Tickets;
 
+using HelpDesk.Core.Users;
 public class Ticket
 {
     // IHD-22 / SR-06: every ticket needs "what happened" and "where".
@@ -49,6 +50,16 @@ public class Ticket
         EnsureNotClosed();
         EnsureAssignedTo(technician);
 
+        Status = TicketStatus.InProgress;
+    }
+
+    // IHD-51 / SR-13: IT staff take a New ticket; it gets a holder and moves to In Progress.
+    public void Take(string staffMember, UserRole role)
+    {
+        EnsureItStaff(role);
+        EnsureNotHeld();
+
+        AssignedTechnician = staffMember;
         Status = TicketStatus.InProgress;
     }
 
@@ -106,6 +117,25 @@ public class Ticket
         {
             throw new InvalidOperationException(
                 $"Current status: {Status}. Only a Resolved ticket can be closed.");
+        }
+    }
+
+    
+    private void EnsureItStaff(UserRole role)
+    {
+        if (role != UserRole.Technician)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only IT staff can take a ticket.");
+        }
+    }
+
+    private void EnsureNotHeld()
+    {
+        if (AssignedTechnician is not null)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. The ticket is already held by {AssignedTechnician}.");
         }
     }
 }
