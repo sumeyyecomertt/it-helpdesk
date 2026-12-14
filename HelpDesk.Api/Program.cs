@@ -1,7 +1,10 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
+using HelpDesk.Api.Data;
 using HelpDesk.Api.Tickets;
 using HelpDesk.Core.Tickets;
 using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,16 +18,40 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<InMemoryTicketStore>();
+
+// IHD-50: tickets are stored in SQLite (see README, "Database").
+// A relative file name is placed in the project folder (content root),
+// so the file is in the same place however the API is started.
+var sqlite = new SqliteConnectionStringBuilder(
+    builder.Configuration.GetConnectionString("HelpDesk") ?? "Data Source=helpdesk.db");
+if (!Path.IsPathRooted(sqlite.DataSource))
+{
+    sqlite.DataSource = Path.Combine(builder.Environment.ContentRootPath, sqlite.DataSource);
+}
+builder.Services.AddDbContext<HelpDeskDbContext>(options => options.UseSqlite(sqlite.ToString()));
+builder.Services.AddScoped<TicketStore>();
 
 var app = builder.Build();
+
+// IHD-50: create the database on start and add synthetic tickets when it is empty.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<HelpDeskDbContext>();
+    db.Database.EnsureCreated();
+    app.Logger.LogInformation("Ticket database: {DataSource}", db.Database.GetDbConnection().DataSource);
+
+    if (app.Configuration.GetValue("Database:Seed", true))
+    {
+        SeedData.Seed(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
+    }
+}
 
 app.UseSwagger();
 app.UseSwaggerUI();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-app.MapPost("/tickets", (CreateTicketRequest request, TimeProvider clock, InMemoryTicketStore store) =>
+app.MapPost("/tickets", (CreateTicketRequest request, TimeProvider clock, TicketStore store) =>
 {
     try
     {
@@ -44,41 +71,52 @@ app.MapPost("/tickets", (CreateTicketRequest request, TimeProvider clock, InMemo
 .WithName("CreateTicket")
 .WithOpenApi();
 
-app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest request, InMemoryTicketStore store) =>
+app.MapGet("/tickets/{id:int}", (int id, TicketStore store) =>
 {
-    if (!store.TryGet(id, out var ticket) || ticket is null)
+    var ticket = store.Find(id);
+
+    return ticket is null
+        ? Results.NotFound(new { error = $"Ticket {id} was not found." })
+        : Results.Ok(TicketResponse.From(id, ticket));
+})
+.WithName("GetTicket")
+.WithOpenApi();
+
+app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest request, TicketStore store) =>
+{
+    var ticket = store.Find(id);
+    if (ticket is null)
     {
         return Results.NotFound(new { error = $"Ticket {id} was not found." });
     }
 
     try
     {
-        lock (ticket)
+        switch (request.Status)
         {
-            switch (request.Status)
-            {
-                case TicketStatus.InProgress:
-                    if (ticket.Status != TicketStatus.Closed
-                        && ticket.AssignedTechnician is null
-                        && !string.IsNullOrWhiteSpace(request.Technician))
-                    {
-                        ticket.Assign(request.Technician);
-                    }
+            case TicketStatus.InProgress:
+                if (ticket.Status != TicketStatus.Closed
+                    && ticket.AssignedTechnician is null
+                    && !string.IsNullOrWhiteSpace(request.Technician))
+                {
+                    ticket.Assign(request.Technician);
+                }
 
-                    ticket.StartWork(request.Technician);
-                    break;
+                ticket.StartWork(request.Technician);
+                break;
 
-                case TicketStatus.Closed:
-                    ticket.Close();
-                    break;
+            case TicketStatus.Closed:
+                ticket.Close();
+                break;
 
-                default:
-                    ticket.ChangeStatus(request.Status);
-                    break;
-            }
-
-            return Results.Ok(TicketResponse.From(id, ticket));
+            default:
+                ticket.ChangeStatus(request.Status);
+                break;
         }
+
+        // Saved only when the rule succeeded; a rejected change never reaches the database.
+        store.Save();
+        return Results.Ok(TicketResponse.From(id, ticket));
     }
     catch (InvalidOperationException ex)
     {
@@ -86,6 +124,41 @@ app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest requ
     }
 })
 .WithName("ChangeTicketStatus")
+.WithOpenApi();
+
+// IHD-52 / SR-13, SR-14: an IT staff member takes a ticket.
+app.MapPost("/tickets/{id:int}/take", (int id, TakeTicketRequest request, TicketStore store) =>
+{
+    var ticket = store.Find(id);
+    if (ticket is null)
+    {
+        return Results.NotFound(new { error = $"Ticket {id} was not found." });
+    }
+
+    if (ticket.AssignedTechnician is not null)
+    {
+        return Results.Conflict(new { error = $"Ticket {id} is already held by {ticket.AssignedTechnician}." });
+    }
+
+    try
+    {
+        ticket.Take(request.StaffMember ?? string.Empty, request.Role);
+
+        store.Save();
+        return Results.Ok(TicketResponse.From(id, ticket));
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+
+        catch (DbUpdateConcurrencyException)
+    {
+        return Results.Conflict(new { error = $"Ticket {id} was taken by someone else at the same time." });
+    }
+
+})
+.WithName("TakeTicket")
 .WithOpenApi();
 
 app.Run();

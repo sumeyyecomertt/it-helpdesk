@@ -1,4 +1,5 @@
 ﻿using HelpDesk.Core.Tickets;
+using HelpDesk.Core.Users;
 
 namespace HelpDesk.Api.Tickets;
 
@@ -17,3 +18,5 @@ public sealed record TicketResponse(
     public static TicketResponse From(int id, Ticket ticket) =>
         new(id, ticket.WhatHappened, ticket.Where, ticket.Status, ticket.AssignedTechnician, ticket.CreatedAt);
 }
+
+public sealed record TakeTicketRequest(string? StaffMember, UserRole Role);

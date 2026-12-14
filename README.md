@@ -46,3 +46,45 @@ Deferred: email integration, automatic machine diagnosis.
   ## Product Goal
 
 Deliver a web-based IT help desk where employees report IT problems from any device and follow their status, and the IT team takes, tracks and closes every request under clear rules and response times, so that no request is lost and the IT Manager sees the workload at a glance.
+
+## Run locally
+
+Requirements: .NET 8 SDK.
+
+```bash
+dotnet restore
+dotnet build
+dotnet test
+dotnet run --project HelpDesk.Api
+```
+
+Swagger opens at `/swagger`. The health check is `GET /health`.
+
+## Database
+
+Tickets are stored in a SQLite database with Entity Framework Core (IHD-50).
+The business rules stay in `HelpDesk.Core`; only storage lives in `HelpDesk.Api/Data`.
+
+**How the database is created**
+
+- The connection string is `ConnectionStrings:HelpDesk` in `HelpDesk.Api/appsettings.json` (default `Data Source=helpdesk.db`).
+- A relative file name is placed in the API project folder, normally `HelpDesk.Api/helpdesk.db`. The full path is written to the console when the API starts (`Ticket database: ...`).
+- When the API starts, it creates the database file and the `Tickets` table if they do not exist (`EnsureCreated`).
+- If the database is empty, it adds five synthetic tickets (`HelpDesk.Api/Data/SeedData.cs`), one in each of the statuses New, New with a technician, In Progress, Resolved and Closed. No real personal data is used.
+- To start without seed data, set `Database:Seed` to `false`.
+
+**How to reset the database**
+
+1. Stop the API.
+2. Delete the database file shown in the `Ticket database: ...` log line, normally `HelpDesk.Api/helpdesk.db` (and `helpdesk.db-shm` / `helpdesk.db-wal` if present):
+   ```bash
+   rm HelpDesk.Api/helpdesk.db*                          # macOS / Linux / Git Bash
+   Remove-Item HelpDesk.Api\helpdesk.db*                 # PowerShell
+   ```
+3. Start the API again. A new database with the seed tickets is created.
+
+Database files are ignored by Git (`.gitignore`), so local data is never committed.
+
+**Schema changes:** `EnsureCreated` does not update an existing database. After a change to the stored ticket fields (for example a new column), reset the database as above. We will switch to EF Core migrations if existing data must be kept across releases.
+
+**Tests:** the integration tests in `HelpDesk.Tests/Persistence` start the API with a new, empty SQLite file in the temp folder for each test class and delete it afterwards, so they never touch `helpdesk.db`.
