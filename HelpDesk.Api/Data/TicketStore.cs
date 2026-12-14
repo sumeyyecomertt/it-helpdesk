@@ -1,0 +1,26 @@
+using HelpDesk.Core.Tickets;
+
+namespace HelpDesk.Api.Data;
+
+// IHD-50: replaces InMemoryTicketStore. Tickets are saved in the database.
+public sealed class TicketStore
+{
+    private readonly HelpDeskDbContext _db;
+
+    public TicketStore(HelpDeskDbContext db) => _db = db;
+
+    public int Add(Ticket ticket)
+    {
+        _db.Tickets.Add(ticket);
+        _db.SaveChanges();
+        return IdOf(ticket);
+    }
+
+    public Ticket? Find(int id) => _db.Tickets.Find(id);
+
+    // Saves changes made by the Core rules. Call it only after a rule has succeeded,
+    // so a rejected change is never written to the database.
+    public void Save() => _db.SaveChanges();
+
+    public int IdOf(Ticket ticket) => _db.Entry(ticket).Property<int>("Id").CurrentValue;
+}

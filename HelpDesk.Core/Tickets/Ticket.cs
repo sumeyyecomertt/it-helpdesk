@@ -18,6 +18,14 @@ public class Ticket
         CreatedAt = clock.GetUtcNow();
     }
 
+    // IHD-50: used only by Entity Framework Core when it reads a ticket from the database.
+    // No business rule runs here; all rules stay in the public methods below.
+    private Ticket()
+    {
+        WhatHappened = string.Empty;
+        Where = string.Empty;
+    }
+
     public TicketStatus Status { get; private set; }
 
     public DateTimeOffset CreatedAt { get; }
@@ -120,7 +128,7 @@ public class Ticket
         }
     }
 
-    
+
     private void EnsureItStaff(UserRole role)
     {
         if (role != UserRole.Technician)

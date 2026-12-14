@@ -482,3 +482,8 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# IHD-50: local SQLite database files (created on start, see README "Database")
+*.db
+*.db-shm
+*.db-wal
