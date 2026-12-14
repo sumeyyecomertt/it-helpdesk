@@ -1,6 +1,7 @@
 ﻿namespace HelpDesk.Core.Tickets;
 
 using HelpDesk.Core.Users;
+
 public class Ticket
 {
     // IHD-22 / SR-06: every ticket needs "what happened" and "where".
@@ -34,6 +35,13 @@ public class Ticket
         EnsureNotClosed();
 
         Status = newStatus;
+    }
+
+    // IHD-53 / SR-21: only the IT staff member holding the ticket may move it
+    // to In Progress, On Hold, or Resolved.
+    public void ChangeStatus(TicketStatus newStatus, string? user, UserRole role)
+    {
+        throw new NotImplementedException();
     }
 
     // IHD-26: assigning needs a technician; the ticket stays New until the technician starts work.
@@ -120,7 +128,6 @@ public class Ticket
         }
     }
 
-    
     private void EnsureItStaff(UserRole role)
     {
         if (role != UserRole.Technician)
