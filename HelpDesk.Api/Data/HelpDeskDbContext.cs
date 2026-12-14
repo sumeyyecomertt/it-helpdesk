@@ -7,6 +7,10 @@ namespace HelpDesk.Api.Data;
 // Only storage is defined here; the business rules stay in HelpDesk.Core.
 public sealed class HelpDeskDbContext : DbContext
 {
+
+        // IHD-52 / SR-14: the ticket's concurrency token, a database-only column (not part of Core).
+    private const string VersionProperty = "Version";
+
     public HelpDeskDbContext(DbContextOptions<HelpDeskDbContext> options)
         : base(options)
     {
@@ -32,18 +36,23 @@ public sealed class HelpDeskDbContext : DbContext
         
         // IHD-52 / SR-14: concurrency token. A save only updates the row if Version is
         // still the value that was read, so a second simultaneous change updates nothing.
-        ticket.Property<int>("Version").IsConcurrencyToken();
+                ticket.Property<int>(VersionProperty).IsConcurrencyToken();
     }
 
     
-    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+       public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        IncreaseVersionOfChangedTickets();
+
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    private void IncreaseVersionOfChangedTickets()
     {
         foreach (var entry in ChangeTracker.Entries<Ticket>().Where(e => e.State == EntityState.Modified))
         {
-            var version = entry.Property<int>("Version");
+            var version = entry.Property<int>(VersionProperty);
             version.CurrentValue = version.OriginalValue + 1;
         }
-
-        return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 }
