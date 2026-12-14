@@ -41,7 +41,18 @@ public class Ticket
     // to In Progress, On Hold, or Resolved.
     public void ChangeStatus(TicketStatus newStatus, string? user, UserRole role)
     {
-        throw new NotImplementedException();
+        EnsureNotClosed();
+
+        if (newStatus is TicketStatus.InProgress or TicketStatus.OnHold or TicketStatus.Resolved)
+        {
+            if (role != UserRole.Technician || !IsAssignedTo(user))
+            {
+                throw new InvalidOperationException(
+                    $"Current status: {Status}. Only the IT staff member holding the ticket can move it to {newStatus}.");
+            }
+        }
+
+        Status = newStatus;
     }
 
     // IHD-26: assigning needs a technician; the ticket stays New until the technician starts work.
