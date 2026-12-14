@@ -4,17 +4,18 @@ using HelpDesk.Core.Users;
 public class Ticket
 {
     // IHD-22 / SR-06: every ticket needs "what happened" and "where".
-    public Ticket(TimeProvider clock, string whatHappened, string where)
-        : this(clock, whatHappened, where, TicketStatus.New)
+    public Ticket(TimeProvider clock, string whatHappened, string where, string? requester = null)
+        : this(clock, whatHappened, where, TicketStatus.New, requester)
     {
     }
 
     // Creates a ticket that is already in the given status.
-    public Ticket(TimeProvider clock, string whatHappened, string where, TicketStatus status)
+    public Ticket(TimeProvider clock, string whatHappened, string where, TicketStatus status, string? requester = null)
     {
         WhatHappened = Required(whatHappened, nameof(whatHappened), "What happened is required.");
         Where = Required(where, nameof(where), "Where is required.");
         Status = status;
+        Requester = requester;
         CreatedAt = clock.GetUtcNow();
     }
 
@@ -33,6 +34,9 @@ public class Ticket
     public string WhatHappened { get; }
 
     public string Where { get; }
+
+    // IHD-54: the user who reported the problem; only this user may answer a Resolved ticket (SR-23).
+    public string? Requester { get; private set; }
 
     // The IT staff member holding the ticket (SR-13); null until the ticket is assigned.
     public string? AssignedTechnician { get; private set; }
@@ -77,6 +81,12 @@ public class Ticket
         EnsureResolved();
 
         Status = TicketStatus.Closed;
+    }
+
+    // IHD-54 / SR-23, SR-24, SR-28: the requester answers a Resolved ticket.
+    public void Answer(RequesterAnswer answer, string? user, UserRole role)
+    {
+        throw new NotImplementedException();
     }
 
     private static string Required(string value, string fieldName, string message)
