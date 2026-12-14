@@ -43,13 +43,9 @@ public class Ticket
     {
         EnsureNotClosed();
 
-        if (newStatus is TicketStatus.InProgress or TicketStatus.OnHold or TicketStatus.Resolved)
+        if (RequiresHolderPermission(newStatus))
         {
-            if (role != UserRole.Technician || !IsAssignedTo(user))
-            {
-                throw new InvalidOperationException(
-                    $"Current status: {Status}. Only the IT staff member holding the ticket can move it to {newStatus}.");
-            }
+            EnsureHeldByItStaff(user, role, newStatus);
         }
 
         Status = newStatus;
@@ -100,6 +96,9 @@ public class Ticket
         return value;
     }
 
+    private static bool RequiresHolderPermission(TicketStatus status) =>
+        status is TicketStatus.InProgress or TicketStatus.OnHold or TicketStatus.Resolved;
+
     private void EnsureNotClosed()
     {
         if (Status == TicketStatus.Closed)
@@ -111,6 +110,15 @@ public class Ticket
 
     private bool IsAssignedTo(string? technician) =>
         AssignedTechnician is not null && technician == AssignedTechnician;
+
+    private void EnsureHeldByItStaff(string? user, UserRole role, TicketStatus targetStatus)
+    {
+        if (role != UserRole.Technician || !IsAssignedTo(user))
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only the IT staff member holding the ticket can move it to {targetStatus}.");
+        }
+    }
 
     private void EnsureAssignedTo(string? technician)
     {
