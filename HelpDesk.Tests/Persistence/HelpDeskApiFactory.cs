@@ -15,6 +15,10 @@ public sealed class HelpDeskApiFactory : WebApplicationFactory<Program>
     private readonly string _databasePath =
         Path.Combine(Path.GetTempPath(), $"helpdesk-test-{Guid.NewGuid():N}.db");
 
+    
+    // IHD-52: lets a test hold saves so that two requests overlap (see SaveGate).
+    public SaveGate SaveGate { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Database:Seed", "false");
@@ -23,7 +27,9 @@ public sealed class HelpDeskApiFactory : WebApplicationFactory<Program>
         {
             var options = services.Single(d => d.ServiceType == typeof(DbContextOptions<HelpDeskDbContext>));
             services.Remove(options);
-            services.AddDbContext<HelpDeskDbContext>(o => o.UseSqlite($"Data Source={_databasePath}"));
+                        services.AddDbContext<HelpDeskDbContext>(o => o
+                .UseSqlite($"Data Source={_databasePath}")
+                .AddInterceptors(SaveGate));
         });
     }
 
