@@ -29,5 +29,21 @@ public sealed class HelpDeskDbContext : DbContext
         ticket.Property(t => t.CreatedAt).IsRequired();
         ticket.Property(t => t.Status).HasConversion<string>().IsRequired();
         ticket.Property(t => t.AssignedTechnician);
+        
+        // IHD-52 / SR-14: concurrency token. A save only updates the row if Version is
+        // still the value that was read, so a second simultaneous change updates nothing.
+        ticket.Property<int>("Version").IsConcurrencyToken();
+    }
+
+    
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        foreach (var entry in ChangeTracker.Entries<Ticket>().Where(e => e.State == EntityState.Modified))
+        {
+            var version = entry.Property<int>("Version");
+            version.CurrentValue = version.OriginalValue + 1;
+        }
+
+        return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 }

@@ -151,6 +151,12 @@ app.MapPost("/tickets/{id:int}/take", (int id, TakeTicketRequest request, Ticket
     {
         return Results.BadRequest(new { error = ex.Message });
     }
+
+        catch (DbUpdateConcurrencyException)
+    {
+        return Results.Conflict(new { error = $"Ticket {id} was taken by someone else at the same time." });
+    }
+
 })
 .WithName("TakeTicket")
 .WithOpenApi();
