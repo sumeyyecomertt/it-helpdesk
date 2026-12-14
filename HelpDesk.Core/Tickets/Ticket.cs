@@ -86,7 +86,38 @@ public class Ticket
     // IHD-54 / SR-23, SR-24, SR-28: the requester answers a Resolved ticket.
     public void Answer(RequesterAnswer answer, string? user, UserRole role)
     {
-        throw new NotImplementedException();
+        EnsureNotClosed();
+
+        if (!Enum.IsDefined(answer))
+        {
+            throw new ArgumentOutOfRangeException(nameof(answer), answer,
+                $"Current status: {Status}. The answer must be Confirm, Not solved or Not tested yet.");
+        }
+
+        if (role != UserRole.Requester || Requester is null || user != Requester)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only the requester of the ticket can answer.");
+        }
+
+        if (Status != TicketStatus.Resolved)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only a Resolved ticket can be answered.");
+        }
+
+        switch (answer)
+        {
+            case RequesterAnswer.Confirm:
+                Status = TicketStatus.Closed;
+                break;
+            case RequesterAnswer.NotTestedYet:
+                // The ticket stays Resolved; automatic closing comes in Sprint 3 (SR-27).
+                break;
+            case RequesterAnswer.NotSolved:
+                // Reopening is implemented in IHD-55 (SR-25, SR-26).
+                throw new NotImplementedException("\"Not solved\" is implemented in IHD-55.");
+        }
     }
 
     private static string Required(string value, string fieldName, string message)
