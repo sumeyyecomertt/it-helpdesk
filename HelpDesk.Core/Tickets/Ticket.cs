@@ -87,29 +87,15 @@ public class Ticket
     public void Answer(RequesterAnswer answer, string? user, UserRole role)
     {
         EnsureNotClosed();
-
-        if (!Enum.IsDefined(answer))
-        {
-            throw new ArgumentOutOfRangeException(nameof(answer), answer,
-                $"Current status: {Status}. The answer must be Confirm, Not solved or Not tested yet.");
-        }
-
-        if (role != UserRole.Requester || Requester is null || user != Requester)
-        {
-            throw new InvalidOperationException(
-                $"Current status: {Status}. Only the requester of the ticket can answer.");
-        }
-
-        if (Status != TicketStatus.Resolved)
-        {
-            throw new InvalidOperationException(
-                $"Current status: {Status}. Only a Resolved ticket can be answered.");
-        }
+        EnsureKnownAnswer(answer);
+        EnsureAnsweredByRequester(user, role);
+        EnsureResolvedBeforeAnswer();
 
         switch (answer)
         {
             case RequesterAnswer.Confirm:
-                Status = TicketStatus.Closed;
+                // SR-24: confirmation is the normal way to close (Resolved -> Closed).
+                Close();
                 break;
             case RequesterAnswer.NotTestedYet:
                 // The ticket stays Resolved; automatic closing comes in Sprint 3 (SR-27).
@@ -157,6 +143,36 @@ public class Ticket
         {
             throw new InvalidOperationException(
                 $"Current status: {Status}. A technician is required to assign the ticket.");
+        }
+    }
+
+    private void EnsureKnownAnswer(RequesterAnswer answer)
+    {
+        if (!Enum.IsDefined(answer))
+        {
+            throw new ArgumentOutOfRangeException(nameof(answer), answer,
+                $"Current status: {Status}. The answer must be Confirm, Not solved or Not tested yet.");
+        }
+    }
+
+    private bool IsRequester(string? user, UserRole role) =>
+        role == UserRole.Requester && Requester is not null && user == Requester;
+
+    private void EnsureAnsweredByRequester(string? user, UserRole role)
+    {
+        if (!IsRequester(user, role))
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only the requester of the ticket can answer.");
+        }
+    }
+
+    private void EnsureResolvedBeforeAnswer()
+    {
+        if (Status != TicketStatus.Resolved)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only a Resolved ticket can be answered.");
         }
     }
 
