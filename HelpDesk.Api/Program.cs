@@ -126,6 +126,41 @@ app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest requ
 .WithName("ChangeTicketStatus")
 .WithOpenApi();
 
+// IHD-52 / SR-13, SR-14: an IT staff member takes a ticket.
+app.MapPost("/tickets/{id:int}/take", (int id, TakeTicketRequest request, TicketStore store) =>
+{
+    var ticket = store.Find(id);
+    if (ticket is null)
+    {
+        return Results.NotFound(new { error = $"Ticket {id} was not found." });
+    }
+
+    if (ticket.AssignedTechnician is not null)
+    {
+        return Results.Conflict(new { error = $"Ticket {id} is already held by {ticket.AssignedTechnician}." });
+    }
+
+    try
+    {
+        ticket.Take(request.StaffMember ?? string.Empty, request.Role);
+
+        store.Save();
+        return Results.Ok(TicketResponse.From(id, ticket));
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+
+        catch (DbUpdateConcurrencyException)
+    {
+        return Results.Conflict(new { error = $"Ticket {id} was taken by someone else at the same time." });
+    }
+
+})
+.WithName("TakeTicket")
+.WithOpenApi();
+
 app.Run();
 
 public partial class Program { }
