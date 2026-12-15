@@ -1,4 +1,5 @@
 using HelpDesk.Core.Tickets;
+using Microsoft.EntityFrameworkCore;
 
 namespace HelpDesk.Api.Data;
 
@@ -18,9 +19,24 @@ public sealed class TicketStore
 
     public Ticket? Find(int id) => _db.Tickets.Find(id);
 
+    // IHD-58 / SR-10: the tickets reported by one requester, oldest first.
+    public IReadOnlyList<(int Id, Ticket Ticket)> ListByRequester(string requester) =>
+        WithIds(_db.Tickets.Where(t => t.Requester == requester));
+
+    // IHD-58 / SR-15: the tickets held by one IT staff member, oldest first.
+    public IReadOnlyList<(int Id, Ticket Ticket)> ListByHolder(string holder) =>
+        WithIds(_db.Tickets.Where(t => t.AssignedTechnician == holder));
+
     // Saves changes made by the Core rules. Call it only after a rule has succeeded,
     // so a rejected change is never written to the database.
     public void Save() => _db.SaveChanges();
 
     public int IdOf(Ticket ticket) => _db.Entry(ticket).Property<int>("Id").CurrentValue;
+
+    private IReadOnlyList<(int Id, Ticket Ticket)> WithIds(IQueryable<Ticket> tickets) =>
+        tickets
+            .OrderBy(t => EF.Property<int>(t, "Id"))
+            .AsEnumerable()
+            .Select(t => (IdOf(t), t))
+            .ToList();
 }

@@ -24,3 +24,9 @@ public sealed record TicketResponse(
 }
 
 public sealed record TakeTicketRequest(string? StaffMember, UserRole Role);
+
+// IHD-58 / SR-23: the requester's answer to a Resolved ticket.
+public sealed record AnswerTicketRequest(RequesterAnswer Answer, string? User, UserRole Role);
+
+// IHD-58 / SR-16: the IT Manager assigns or reassigns a ticket.
+public sealed record ReassignTicketRequest(string? NewHolder, UserRole Role);

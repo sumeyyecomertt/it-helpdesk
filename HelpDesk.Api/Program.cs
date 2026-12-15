@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Tickets;
 using HelpDesk.Core.Tickets;
+using HelpDesk.Core.Users;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -160,6 +161,90 @@ app.MapPost("/tickets/{id:int}/take", (int id, TakeTicketRequest request, Ticket
 
 })
 .WithName("TakeTicket")
+.WithOpenApi();
+
+// IHD-58 / SR-23, SR-24, SR-28: the requester answers a Resolved ticket.
+app.MapPost("/tickets/{id:int}/answer", (int id, AnswerTicketRequest request, TicketStore store) =>
+{
+    var ticket = store.Find(id);
+    if (ticket is null)
+    {
+        return Results.NotFound(new { error = $"Ticket {id} was not found." });
+    }
+
+    try
+    {
+        ticket.Answer(request.Answer, request.User, request.Role);
+
+        store.Save();
+        return Results.Ok(TicketResponse.From(id, ticket));
+    }
+    catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+    catch (DbUpdateConcurrencyException)
+    {
+        return Results.Conflict(new { error = $"Ticket {id} was changed by someone else at the same time." });
+    }
+})
+.WithName("AnswerTicket")
+.WithOpenApi();
+
+// IHD-58 / SR-09, SR-10: a requester sees only their own tickets.
+app.MapGet("/tickets/mine", (string? user, TicketStore store) =>
+{
+    if (string.IsNullOrWhiteSpace(user))
+    {
+        return Results.BadRequest(new { error = "A user is required." });
+    }
+
+    var tickets = store.ListByRequester(user).Select(t => TicketResponse.From(t.Id, t.Ticket));
+    return Results.Ok(tickets);
+})
+.WithName("ListMyTickets")
+.WithOpenApi();
+
+// IHD-58 / SR-15: an IT staff member sees the tickets they hold.
+app.MapGet("/tickets/held", (string? user, UserRole? role, TicketStore store) =>
+{
+    if (role != UserRole.Technician || string.IsNullOrWhiteSpace(user))
+    {
+        return Results.BadRequest(new { error = "Only IT staff can list the tickets they hold (user and role=Technician are required)." });
+    }
+
+    var tickets = store.ListByHolder(user).Select(t => TicketResponse.From(t.Id, t.Ticket));
+    return Results.Ok(tickets);
+})
+.WithName("ListHeldTickets")
+.WithOpenApi();
+
+// IHD-58 / SR-16: the IT Manager assigns or reassigns a ticket to an IT staff member.
+app.MapPost("/tickets/{id:int}/reassign", (int id, ReassignTicketRequest request, TicketStore store) =>
+{
+    var ticket = store.Find(id);
+    if (ticket is null)
+    {
+        return Results.NotFound(new { error = $"Ticket {id} was not found." });
+    }
+
+    try
+    {
+        ticket.Reassign(request.NewHolder, request.Role);
+
+        store.Save();
+        return Results.Ok(TicketResponse.From(id, ticket));
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+    catch (DbUpdateConcurrencyException)
+    {
+        return Results.Conflict(new { error = $"Ticket {id} was changed by someone else at the same time." });
+    }
+})
+.WithName("ReassignTicket")
 .WithOpenApi();
 
 app.Run();
