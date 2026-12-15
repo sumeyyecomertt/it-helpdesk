@@ -40,12 +40,19 @@ public class Ticket
 
     // The IT staff member holding the ticket (SR-13); null until the ticket is assigned.
     public string? AssignedTechnician { get; private set; }
-    
+
+    // IHD-55 / SR-26: "Not solved" answers that still return the ticket to the same holder.
+    private const int MaxReopensWithSameHolder = 2;
+
+    // IHD-55 / SR-25: how many times the requester answered "Not solved".
     public int ReopenCount { get; private set; }
 
+    // IHD-55 / SR-26: true when the ticket was taken from its holder and given to the IT Manager.
     public bool AssignedToItManager { get; private set; }
 
+    // IHD-55 / SR-26, SR-34: true when the ticket is flagged for the IT Manager on the dashboard.
     public bool FlaggedForItManager { get; private set; }
+
     public void ChangeStatus(TicketStatus newStatus)
     {
         EnsureNotClosed();
@@ -106,16 +113,28 @@ public class Ticket
                 // The ticket stays Resolved; automatic closing comes in Sprint 3 (SR-27).
                 break;
             case RequesterAnswer.NotSolved:
-                ReopenCount++;
-                Status = TicketStatus.InProgress;
-                if (ReopenCount > 2)
-                {
-                    AssignedTechnician = null;
-                    AssignedToItManager = true;
-                    FlaggedForItManager = true;
-                }
+                // SR-25, SR-26: back to In Progress; escalated to the IT Manager after the limit.
+                Reopen();
                 break;
+        }
     }
+
+    private void Reopen()
+    {
+        ReopenCount++;
+        Status = TicketStatus.InProgress;
+
+        if (ReopenCount > MaxReopensWithSameHolder)
+        {
+            EscalateToItManager();
+        }
+    }
+
+    private void EscalateToItManager()
+    {
+        AssignedTechnician = null;
+        AssignedToItManager = true;
+        FlaggedForItManager = true;
     }
 
     private static string Required(string value, string fieldName, string message)
