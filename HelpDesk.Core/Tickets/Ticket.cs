@@ -40,7 +40,12 @@ public class Ticket
 
     // The IT staff member holding the ticket (SR-13); null until the ticket is assigned.
     public string? AssignedTechnician { get; private set; }
+    
+    public int ReopenCount { get; private set; }
 
+    public bool AssignedToItManager { get; private set; }
+
+    public bool FlaggedForItManager { get; private set; }
     public void ChangeStatus(TicketStatus newStatus)
     {
         EnsureNotClosed();
