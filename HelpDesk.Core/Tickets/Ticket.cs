@@ -106,9 +106,16 @@ public class Ticket
                 // The ticket stays Resolved; automatic closing comes in Sprint 3 (SR-27).
                 break;
             case RequesterAnswer.NotSolved:
-                // Reopening is implemented in IHD-55 (SR-25, SR-26).
-                throw new NotImplementedException("\"Not solved\" is implemented in IHD-55.");
-        }
+                ReopenCount++;
+                Status = TicketStatus.InProgress;
+                if (ReopenCount > 2)
+                {
+                    AssignedTechnician = null;
+                    AssignedToItManager = true;
+                    FlaggedForItManager = true;
+                }
+                break;
+    }
     }
 
     private static string Required(string value, string fieldName, string message)
