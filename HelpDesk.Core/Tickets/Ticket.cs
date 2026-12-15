@@ -118,18 +118,8 @@ public class Ticket
     public void Reassign(string? newHolder, UserRole role)
     {
         EnsureNotClosed();
-
-        if (role != UserRole.ITManager)
-        {
-            throw new InvalidOperationException(
-                $"Current status: {Status}. Only the IT Manager can assign or reassign a ticket.");
-        }
-
-        if (string.IsNullOrWhiteSpace(newHolder))
-        {
-            throw new InvalidOperationException(
-                $"Current status: {Status}. An IT staff member is required to assign the ticket.");
-        }
+        EnsureItManager(role);
+        EnsureTechnicianGiven(newHolder);
 
         AssignedTechnician = newHolder;
         AssignedToItManager = false;
@@ -242,6 +232,15 @@ public class Ticket
         {
             throw new InvalidOperationException(
                 $"Current status: {Status}. A technician is required to assign the ticket.");
+        }
+    }
+
+    private void EnsureItManager(UserRole role)
+    {
+        if (role != UserRole.ITManager)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only the IT Manager can assign or reassign a ticket.");
         }
     }
 
