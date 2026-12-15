@@ -1,6 +1,7 @@
 ﻿namespace HelpDesk.Core.Tickets;
 
 using HelpDesk.Core.Users;
+
 public class Ticket
 {
     // IHD-22 / SR-06: every ticket needs "what happened" and "where".
@@ -56,6 +57,20 @@ public class Ticket
     public void ChangeStatus(TicketStatus newStatus)
     {
         EnsureNotClosed();
+
+        Status = newStatus;
+    }
+
+    // IHD-53 / SR-21: only the IT staff member holding the ticket may move it
+    // to In Progress, On Hold, or Resolved.
+    public void ChangeStatus(TicketStatus newStatus, string? user, UserRole role)
+    {
+        EnsureNotClosed();
+
+        if (RequiresHolderPermission(newStatus))
+        {
+            EnsureHeldByItStaff(user, role, newStatus);
+        }
 
         Status = newStatus;
     }
@@ -147,6 +162,9 @@ public class Ticket
         return value;
     }
 
+    private static bool RequiresHolderPermission(TicketStatus status) =>
+        status is TicketStatus.InProgress or TicketStatus.OnHold or TicketStatus.Resolved;
+
     private void EnsureNotClosed()
     {
         if (Status == TicketStatus.Closed)
@@ -158,6 +176,15 @@ public class Ticket
 
     private bool IsAssignedTo(string? technician) =>
         AssignedTechnician is not null && technician == AssignedTechnician;
+
+    private void EnsureHeldByItStaff(string? user, UserRole role, TicketStatus targetStatus)
+    {
+        if (role != UserRole.Technician || !IsAssignedTo(user))
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only the IT staff member holding the ticket can move it to {targetStatus}.");
+        }
+    }
 
     private void EnsureAssignedTo(string? technician)
     {
@@ -215,7 +242,6 @@ public class Ticket
                 $"Current status: {Status}. Only a Resolved ticket can be closed.");
         }
     }
-
 
     private void EnsureItStaff(UserRole role)
     {
