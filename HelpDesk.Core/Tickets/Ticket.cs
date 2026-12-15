@@ -117,7 +117,22 @@ public class Ticket
     // IHD-58 / SR-16: the IT Manager assigns or reassigns the ticket to an IT staff member.
     public void Reassign(string? newHolder, UserRole role)
     {
-        throw new NotImplementedException();
+        EnsureNotClosed();
+
+        if (role != UserRole.ITManager)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only the IT Manager can assign or reassign a ticket.");
+        }
+
+        if (string.IsNullOrWhiteSpace(newHolder))
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. An IT staff member is required to assign the ticket.");
+        }
+
+        AssignedTechnician = newHolder;
+        AssignedToItManager = false;
     }
 
     // IHD-30: a ticket with status Resolved can be moved to Closed (IHD-15).
