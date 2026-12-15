@@ -58,7 +58,8 @@ app.MapPost("/tickets", (CreateTicketRequest request, TimeProvider clock, Ticket
         var ticket = new Ticket(
             clock,
             request.WhatHappened ?? string.Empty,
-            request.Where ?? string.Empty);
+            request.Where ?? string.Empty,
+            request.Requester);
 
         var id = store.Add(ticket);
         return Results.Created($"/tickets/{id}", TicketResponse.From(id, ticket));
