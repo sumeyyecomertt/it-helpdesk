@@ -4,17 +4,18 @@ using HelpDesk.Core.Users;
 public class Ticket
 {
     // IHD-22 / SR-06: every ticket needs "what happened" and "where".
-    public Ticket(TimeProvider clock, string whatHappened, string where)
-        : this(clock, whatHappened, where, TicketStatus.New)
+    public Ticket(TimeProvider clock, string whatHappened, string where, string? requester = null)
+        : this(clock, whatHappened, where, TicketStatus.New, requester)
     {
     }
 
     // Creates a ticket that is already in the given status.
-    public Ticket(TimeProvider clock, string whatHappened, string where, TicketStatus status)
+    public Ticket(TimeProvider clock, string whatHappened, string where, TicketStatus status, string? requester = null)
     {
         WhatHappened = Required(whatHappened, nameof(whatHappened), "What happened is required.");
         Where = Required(where, nameof(where), "Where is required.");
         Status = status;
+        Requester = requester;
         CreatedAt = clock.GetUtcNow();
     }
 
@@ -33,6 +34,9 @@ public class Ticket
     public string WhatHappened { get; }
 
     public string Where { get; }
+
+    // IHD-54: the user who reported the problem; only this user may answer a Resolved ticket (SR-23).
+    public string? Requester { get; private set; }
 
     // The IT staff member holding the ticket (SR-13); null until the ticket is assigned.
     public string? AssignedTechnician { get; private set; }
@@ -79,6 +83,29 @@ public class Ticket
         Status = TicketStatus.Closed;
     }
 
+    // IHD-54 / SR-23, SR-24, SR-28: the requester answers a Resolved ticket.
+    public void Answer(RequesterAnswer answer, string? user, UserRole role)
+    {
+        EnsureNotClosed();
+        EnsureKnownAnswer(answer);
+        EnsureAnsweredByRequester(user, role);
+        EnsureResolvedBeforeAnswer();
+
+        switch (answer)
+        {
+            case RequesterAnswer.Confirm:
+                // SR-24: confirmation is the normal way to close (Resolved -> Closed).
+                Close();
+                break;
+            case RequesterAnswer.NotTestedYet:
+                // The ticket stays Resolved; automatic closing comes in Sprint 3 (SR-27).
+                break;
+            case RequesterAnswer.NotSolved:
+                // Reopening is implemented in IHD-55 (SR-25, SR-26).
+                throw new NotImplementedException("\"Not solved\" is implemented in IHD-55.");
+        }
+    }
+
     private static string Required(string value, string fieldName, string message)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -116,6 +143,36 @@ public class Ticket
         {
             throw new InvalidOperationException(
                 $"Current status: {Status}. A technician is required to assign the ticket.");
+        }
+    }
+
+    private void EnsureKnownAnswer(RequesterAnswer answer)
+    {
+        if (!Enum.IsDefined(answer))
+        {
+            throw new ArgumentOutOfRangeException(nameof(answer), answer,
+                $"Current status: {Status}. The answer must be Confirm, Not solved or Not tested yet.");
+        }
+    }
+
+    private bool IsRequester(string? user, UserRole role) =>
+        role == UserRole.Requester && Requester is not null && user == Requester;
+
+    private void EnsureAnsweredByRequester(string? user, UserRole role)
+    {
+        if (!IsRequester(user, role))
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only the requester of the ticket can answer.");
+        }
+    }
+
+    private void EnsureResolvedBeforeAnswer()
+    {
+        if (Status != TicketStatus.Resolved)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only a Resolved ticket can be answered.");
         }
     }
 
