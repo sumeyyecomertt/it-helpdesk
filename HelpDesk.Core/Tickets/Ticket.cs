@@ -54,6 +54,12 @@ public class Ticket
     // IHD-55 / SR-26, SR-34: true when the ticket is flagged for the IT Manager on the dashboard.
     public bool FlaggedForItManager { get; private set; }
 
+    
+    // IHD-56 / SR-31: the ticket's status history, oldest first.
+    private readonly List<StatusChange> _history = new();
+
+    public IReadOnlyList<StatusChange> History => _history;
+
     public void ChangeStatus(TicketStatus newStatus)
     {
         EnsureNotClosed();
