@@ -83,8 +83,7 @@ public class Ticket
             EnsureHeldByItStaff(user, role, newStatus);
         }
 
-        _history.Add(new StatusChange(Status, newStatus, role, _clock.GetUtcNow()));
-        Status = newStatus;
+        MoveTo(newStatus, role);
     }
 
     // IHD-26: assigning needs a technician; the ticket stays New until the technician starts work.
@@ -112,8 +111,7 @@ public class Ticket
         EnsureNotHeld();
 
         AssignedTechnician = staffMember;
-        _history.Add(new StatusChange(Status, TicketStatus.InProgress, role, _clock.GetUtcNow()));
-        Status = TicketStatus.InProgress;
+        MoveTo(TicketStatus.InProgress, role);
     }
 
     // IHD-30: a ticket with status Resolved can be moved to Closed (IHD-15).
@@ -148,6 +146,14 @@ public class Ticket
         }
     }
 
+        // IHD-56 / SR-31: every successful status change goes through here,
+    // so it is always stored in the history with the role and time.
+    private void MoveTo(TicketStatus newStatus, UserRole role)
+    {
+        _history.Add(new StatusChange(Status, newStatus, role, _clock.GetUtcNow()));
+        Status = newStatus;
+    }
+    
     private void Reopen()
     {
         ReopenCount++;
