@@ -18,6 +18,7 @@ public class Ticket
         Status = status;
         Requester = requester;
         CreatedAt = clock.GetUtcNow();
+        _clock = clock;
     }
 
     // IHD-50: used only by Entity Framework Core when it reads a ticket from the database.
@@ -54,6 +55,15 @@ public class Ticket
     // IHD-55 / SR-26, SR-34: true when the ticket is flagged for the IT Manager on the dashboard.
     public bool FlaggedForItManager { get; private set; }
 
+    
+    // IHD-56 / SR-31: the ticket's status history, oldest first.
+    private readonly List<StatusChange> _history = new();
+
+    public IReadOnlyList<StatusChange> History => _history;
+
+    // IHD-56: the clock used to time each status change (SR-32: adjustable in tests).
+    private readonly TimeProvider _clock = TimeProvider.System;
+
     public void ChangeStatus(TicketStatus newStatus)
     {
         EnsureNotClosed();
@@ -63,6 +73,7 @@ public class Ticket
 
     // IHD-53 / SR-21: only the IT staff member holding the ticket may move it
     // to In Progress, On Hold, or Resolved.
+    // IHD-56 / SR-31: a successful change is stored in the history.
     public void ChangeStatus(TicketStatus newStatus, string? user, UserRole role)
     {
         EnsureNotClosed();
@@ -72,7 +83,7 @@ public class Ticket
             EnsureHeldByItStaff(user, role, newStatus);
         }
 
-        Status = newStatus;
+        MoveTo(newStatus, role);
     }
 
     // IHD-26: assigning needs a technician; the ticket stays New until the technician starts work.
@@ -93,13 +104,14 @@ public class Ticket
     }
 
     // IHD-51 / SR-13: IT staff take a New ticket; it gets a holder and moves to In Progress.
+    // IHD-56 / SR-31: taking the ticket is stored in the history.
     public void Take(string staffMember, UserRole role)
     {
         EnsureItStaff(role);
         EnsureNotHeld();
 
         AssignedTechnician = staffMember;
-        Status = TicketStatus.InProgress;
+        MoveTo(TicketStatus.InProgress, role);
     }
 
     // IHD-30: a ticket with status Resolved can be moved to Closed (IHD-15).
@@ -134,6 +146,14 @@ public class Ticket
         }
     }
 
+        // IHD-56 / SR-31: every successful status change goes through here,
+    // so it is always stored in the history with the role and time.
+    private void MoveTo(TicketStatus newStatus, UserRole role)
+    {
+        _history.Add(new StatusChange(Status, newStatus, role, _clock.GetUtcNow()));
+        Status = newStatus;
+    }
+    
     private void Reopen()
     {
         ReopenCount++;

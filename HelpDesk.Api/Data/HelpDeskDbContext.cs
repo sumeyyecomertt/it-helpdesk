@@ -33,6 +33,9 @@ public sealed class HelpDeskDbContext : DbContext
         ticket.Property(t => t.CreatedAt).IsRequired();
         ticket.Property(t => t.Status).HasConversion<string>().IsRequired();
         ticket.Property(t => t.AssignedTechnician);
+
+        // IHD-56: the status history is not stored in the database yet.
+        ticket.Ignore(t => t.History);
         
         // IHD-52 / SR-14: concurrency token. A save only updates the row if Version is
         // still the value that was read, so a second simultaneous change updates nothing.
