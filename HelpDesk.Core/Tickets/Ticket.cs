@@ -18,6 +18,7 @@ public class Ticket
         Status = status;
         Requester = requester;
         CreatedAt = clock.GetUtcNow();
+        _clock = clock;
     }
 
     // IHD-50: used only by Entity Framework Core when it reads a ticket from the database.
@@ -60,6 +61,9 @@ public class Ticket
 
     public IReadOnlyList<StatusChange> History => _history;
 
+    // IHD-56: the clock used to time each status change (SR-32: adjustable in tests).
+    private readonly TimeProvider _clock = TimeProvider.System;
+
     public void ChangeStatus(TicketStatus newStatus)
     {
         EnsureNotClosed();
@@ -69,6 +73,7 @@ public class Ticket
 
     // IHD-53 / SR-21: only the IT staff member holding the ticket may move it
     // to In Progress, On Hold, or Resolved.
+    // IHD-56 / SR-31: a successful change is stored in the history.
     public void ChangeStatus(TicketStatus newStatus, string? user, UserRole role)
     {
         EnsureNotClosed();
@@ -78,6 +83,7 @@ public class Ticket
             EnsureHeldByItStaff(user, role, newStatus);
         }
 
+        _history.Add(new StatusChange(Status, newStatus, role, _clock.GetUtcNow()));
         Status = newStatus;
     }
 
@@ -99,12 +105,14 @@ public class Ticket
     }
 
     // IHD-51 / SR-13: IT staff take a New ticket; it gets a holder and moves to In Progress.
+    // IHD-56 / SR-31: taking the ticket is stored in the history.
     public void Take(string staffMember, UserRole role)
     {
         EnsureItStaff(role);
         EnsureNotHeld();
 
         AssignedTechnician = staffMember;
+        _history.Add(new StatusChange(Status, TicketStatus.InProgress, role, _clock.GetUtcNow()));
         Status = TicketStatus.InProgress;
     }
 
