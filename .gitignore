@@ -487,3 +487,8 @@ $RECYCLE.BIN/
 *.db
 *.db-shm
 *.db-wal
+
+# IHD-60: local test results and coverage reports
+TestResults/
+CoverageReport/
+.tools/
