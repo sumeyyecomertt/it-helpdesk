@@ -34,6 +34,9 @@ public sealed class HelpDeskDbContext : DbContext
         ticket.Property(t => t.Status).HasConversion<string>().IsRequired();
         ticket.Property(t => t.AssignedTechnician);
 
+        // IHD-58: the requester is stored so that each requester can list their own tickets (SR-10).
+        ticket.Property(t => t.Requester);
+
         // IHD-56: the status history is not stored in the database yet.
         ticket.Ignore(t => t.History);
         
