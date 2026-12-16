@@ -88,3 +88,25 @@ Database files are ignored by Git (`.gitignore`), so local data is never committ
 **Schema changes:** `EnsureCreated` does not update an existing database. After a change to the stored ticket fields (for example a new column), reset the database as above. We will switch to EF Core migrations if existing data must be kept across releases.
 
 **Tests:** the integration tests in `HelpDesk.Tests/Persistence` start the API with a new, empty SQLite file in the temp folder for each test class and delete it afterwards, so they never touch `helpdesk.db`.
+
+## Run with Docker (test environment)
+
+The test environment is the Docker Compose setup in `docker-compose.yml` (IHD-59). It starts the API with its SQLite database, which is kept in the Docker volume `helpdesk-data`.
+
+Requirements: Docker Desktop (or Docker Engine with Compose).
+
+```bash
+docker compose up --build -d        # build the image and start the API
+curl http://localhost:8080/health   # {"status":"ok","database":"ok"}
+docker compose logs api             # show the API log
+docker compose down                 # stop, keep the tickets
+docker compose down -v              # stop and delete the database (reset)
+```
+
+On Windows PowerShell use `Invoke-RestMethod http://localhost:8080/health` instead of `curl`, or open the address in a browser. Swagger is at `http://localhost:8080/swagger`.
+
+**Health check:** `GET /health` returns `200 {"status":"ok","database":"ok"}` when the API and the database are reachable, and `503 {"status":"unhealthy","database":"unreachable"}` when the database is not.
+
+**CI deployment:** after the `build` job (build and all tests) passes, the `deploy-test` job builds the image tagged with the commit (`helpdesk-api:<commit SHA>`), starts it with `docker compose up` on the runner, calls `/health` and writes the result to the run summary. If the tests fail, no image is built.
+
+**Logs:** rejected changes (status change, take, answer, reassign) are logged as warnings with the action, the ticket number and the current status only. Failed health checks and database start-up errors are logged as errors. Names, ticket text and passwords are not written to the log.

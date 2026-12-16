@@ -1,0 +1,20 @@
+# IHD-59: test environment. Starts the API with its SQLite database stored in a Docker volume.
+#   docker compose up --build      start (http://localhost:8080/health)
+#   docker compose down            stop, keep the data
+#   docker compose down -v         stop and delete the database (reset)
+services:
+  api:
+    build:
+      context: .
+      dockerfile: HelpDesk.Api/Dockerfile
+    image: helpdesk-api:${HELPDESK_TAG:-local}
+    ports:
+      - "8080:8080"
+    environment:
+      ConnectionStrings__HelpDesk: "Data Source=/data/helpdesk.db"
+      Database__Seed: "true"
+    volumes:
+      - helpdesk-data:/data
+
+volumes:
+  helpdesk-data:

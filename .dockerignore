@@ -1,0 +1,12 @@
+# IHD-59: keep local build output, databases and Git data out of the Docker build.
+**/bin/
+**/obj/
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/TestResults/
+.git/
+.vs/
+.github/
+docs/
+HelpDesk.Tests/

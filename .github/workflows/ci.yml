@@ -46,3 +46,49 @@ jobs:
           name: test-results
           path: TestResults
           if-no-files-found: warn
+  # IHD-59: runs only after the build job (build and all tests) has passed.
+  # Builds a versioned image tagged with the commit, deploys it to a test environment
+  # with Docker Compose on the runner and checks /health.
+  deploy-test:
+    name: docker-deploy-test
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build versioned image
+        run: docker build -f HelpDesk.Api/Dockerfile -t "helpdesk-api:${{ github.sha }}" .
+
+      - name: Deploy to test environment
+        env:
+          HELPDESK_TAG: ${{ github.sha }}
+        run: docker compose up -d --no-build
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/health -o health.json; then
+              echo "Health check passed: $(cat health.json)"
+              {
+                echo "## Test deployment"
+                echo ""
+                echo "✅ Image \`helpdesk-api:${{ github.sha }}\` deployed with Docker Compose."
+                echo ""
+                echo "\`GET /health\` → \`$(cat health.json)\`"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Health check failed: /health did not return OK within 60 seconds."
+          printf '## Test deployment\n\n❌ `/health` did not return OK within 60 seconds. See the container logs step.\n' >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+      - name: Container logs
+        if: always()
+        run: docker compose logs api
+
+      - name: Stop test environment
+        if: always()
+        run: docker compose down -v
