@@ -209,7 +209,8 @@ public class Ticket
         ReopenCount++;
         Status = TicketStatus.InProgress;
 
-        if (ReopenCount > MaxReopensWithSameHolder)
+        var maxReopensWithSameHolder = Priority == TicketPriority.Urgent ? 1 : MaxReopensWithSameHolder;
+        if (ReopenCount > maxReopensWithSameHolder)
         {
             EscalateToItManager();
         }
