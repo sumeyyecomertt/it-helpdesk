@@ -15,7 +15,7 @@
 
 ![System Component Architecture](diagrams/architecture.png)
 
-*Solid boxes represent implemented Sprint 2 components on `main`. The dashed box marks the simulated SMS service planned for Sprint 3 (`IHD-71`).*
+*Solid boxes represent implemented Sprint 2 components on `main`. The dashed box marks the simulated SMS service planned for Sprint 3 ([IHD-71](https://salihasumeyyecomert.atlassian.net/browse/IHD-71)). Editable source: [architecture.drawio](diagrams/architecture.drawio).*
 
 ---
 
@@ -92,7 +92,7 @@
   - Putting business rules directly inside Minimal API route handlers or EF Core service classes.
 - **Trade-offs:**
   - *Benefits:* Domain unit tests run in milliseconds without starting HTTP servers or SQLite; TDD Red–Green–Refactor cycles stay fast and isolated; `SeedData` and future Sprint 3 background jobs (`IHD-69`, `IHD-70`) can reuse the exact same domain rules; `HelpDesk.Core` line coverage (`IHD-60`) measures rule coverage cleanly.
-  - *Costs:* Requires explicit mapping between HTTP DTOs (`TicketContracts.cs`) and Core methods, and creates a risk if an API endpoint calls a permissive or outdated overload instead of the guarded Core method (as seen in defect `IHD-91`).
+  - *Costs:* Requires explicit mapping between HTTP DTOs (`TicketContracts.cs`) and Core methods, and creates a risk if an API endpoint calls a permissive or outdated overload instead of the guarded Core method (as seen in defect [IHD-91](https://salihasumeyyecomert.atlassian.net/browse/IHD-91)).
 
 ### Decision 2: Use SQLite with Entity Framework Core instead of a separate database server
 - **Decision:** Store tickets in a single-file SQLite database (`/data/helpdesk.db`) accessed through `Microsoft.EntityFrameworkCore.Sqlite` and persisted in a Docker volume.
