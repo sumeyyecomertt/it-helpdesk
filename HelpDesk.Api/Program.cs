@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using HelpDesk.Api.Data;
+using HelpDesk.Api.Logging;
 using HelpDesk.Api.Tickets;
 using HelpDesk.Core.Tickets;
 using HelpDesk.Core.Users;
@@ -35,22 +36,52 @@ builder.Services.AddScoped<TicketStore>();
 var app = builder.Build();
 
 // IHD-50: create the database on start and add synthetic tickets when it is empty.
+// IHD-59: if the database cannot be opened, the API still starts and /health reports the problem.
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<HelpDeskDbContext>();
-    db.Database.EnsureCreated();
-    app.Logger.LogInformation("Ticket database: {DataSource}", db.Database.GetDbConnection().DataSource);
-
-    if (app.Configuration.GetValue("Database:Seed", true))
+    try
     {
-        SeedData.Seed(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
+        db.Database.EnsureCreated();
+        app.Logger.LogInformation("Ticket database: {DataSource}", db.Database.GetDbConnection().DataSource);
+
+        if (app.Configuration.GetValue("Database:Seed", true))
+        {
+            SeedData.Seed(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
+        }
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "The ticket database could not be created or opened; /health will report it as unreachable.");
     }
 }
 
 app.UseSwagger();
 app.UseSwaggerUI();
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+// IHD-59: OK only when the API and the database are reachable.
+app.MapGet("/health", async (HelpDeskDbContext db, ILogger<Program> logger) =>
+{
+    try
+    {
+        if (await db.Database.CanConnectAsync())
+        {
+            return Results.Ok(new { status = "ok", database = "ok" });
+        }
+
+        logger.LogError("Health check failed: the ticket database is not reachable.");
+    }
+    catch (Exception ex)
+    {
+        logger.LogError(ex, "Health check failed: the ticket database is not reachable.");
+    }
+
+    return Results.Json(
+        new { status = "unhealthy", database = "unreachable" },
+        statusCode: StatusCodes.Status503ServiceUnavailable);
+})
+.WithName("Health")
+.WithOpenApi();
 
 app.MapPost("/tickets", (CreateTicketRequest request, TimeProvider clock, TicketStore store) =>
 {
@@ -84,7 +115,7 @@ app.MapGet("/tickets/{id:int}", (int id, TicketStore store) =>
 .WithName("GetTicket")
 .WithOpenApi();
 
-app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest request, TicketStore store) =>
+app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest request, TicketStore store, ILogger<Program> logger) =>
 {
     var ticket = store.Find(id);
     if (ticket is null)
@@ -122,6 +153,7 @@ app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest requ
     }
     catch (InvalidOperationException ex)
     {
+        logger.LogRejectedChange($"status change to {request.Status}", id, ticket.Status);
         return Results.BadRequest(new { error = ex.Message });
     }
 })
@@ -129,7 +161,7 @@ app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest requ
 .WithOpenApi();
 
 // IHD-52 / SR-13, SR-14: an IT staff member takes a ticket.
-app.MapPost("/tickets/{id:int}/take", (int id, TakeTicketRequest request, TicketStore store) =>
+app.MapPost("/tickets/{id:int}/take", (int id, TakeTicketRequest request, TicketStore store, ILogger<Program> logger) =>
 {
     var ticket = store.Find(id);
     if (ticket is null)
@@ -139,6 +171,7 @@ app.MapPost("/tickets/{id:int}/take", (int id, TakeTicketRequest request, Ticket
 
     if (ticket.AssignedTechnician is not null)
     {
+        logger.LogRejectedChange("take (already held)", id, ticket.Status);
         return Results.Conflict(new { error = $"Ticket {id} is already held by {ticket.AssignedTechnician}." });
     }
 
@@ -151,20 +184,20 @@ app.MapPost("/tickets/{id:int}/take", (int id, TakeTicketRequest request, Ticket
     }
     catch (InvalidOperationException ex)
     {
+        logger.LogRejectedChange("take", id, ticket.Status);
         return Results.BadRequest(new { error = ex.Message });
     }
-
-        catch (DbUpdateConcurrencyException)
+    catch (DbUpdateConcurrencyException)
     {
+        logger.LogRejectedChange("take (taken at the same time)", id, ticket.Status);
         return Results.Conflict(new { error = $"Ticket {id} was taken by someone else at the same time." });
     }
-
 })
 .WithName("TakeTicket")
 .WithOpenApi();
 
 // IHD-58 / SR-23, SR-24, SR-28: the requester answers a Resolved ticket.
-app.MapPost("/tickets/{id:int}/answer", (int id, AnswerTicketRequest request, TicketStore store) =>
+app.MapPost("/tickets/{id:int}/answer", (int id, AnswerTicketRequest request, TicketStore store, ILogger<Program> logger) =>
 {
     var ticket = store.Find(id);
     if (ticket is null)
@@ -181,6 +214,7 @@ app.MapPost("/tickets/{id:int}/answer", (int id, AnswerTicketRequest request, Ti
     }
     catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
     {
+        logger.LogRejectedChange("answer", id, ticket.Status);
         return Results.BadRequest(new { error = ex.Message });
     }
     catch (DbUpdateConcurrencyException)
@@ -220,7 +254,7 @@ app.MapGet("/tickets/held", (string? user, UserRole? role, TicketStore store) =>
 .WithOpenApi();
 
 // IHD-58 / SR-16: the IT Manager assigns or reassigns a ticket to an IT staff member.
-app.MapPost("/tickets/{id:int}/reassign", (int id, ReassignTicketRequest request, TicketStore store) =>
+app.MapPost("/tickets/{id:int}/reassign", (int id, ReassignTicketRequest request, TicketStore store, ILogger<Program> logger) =>
 {
     var ticket = store.Find(id);
     if (ticket is null)
@@ -237,6 +271,7 @@ app.MapPost("/tickets/{id:int}/reassign", (int id, ReassignTicketRequest request
     }
     catch (InvalidOperationException ex)
     {
+        logger.LogRejectedChange("reassign", id, ticket.Status);
         return Results.BadRequest(new { error = ex.Message });
     }
     catch (DbUpdateConcurrencyException)
