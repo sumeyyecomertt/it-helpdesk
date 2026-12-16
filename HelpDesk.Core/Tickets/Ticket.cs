@@ -19,6 +19,12 @@ public class Ticket
         Requester = requester;
         CreatedAt = clock.GetUtcNow();
         _clock = clock;
+        var resolvedPriority = priority ?? TicketPriority.Normal;
+        if (!Enum.IsDefined(resolvedPriority))
+        {
+            throw new ArgumentOutOfRangeException(nameof(priority), priority, "Priority must be Normal or Urgent.");
+        }
+        Priority = resolvedPriority;
     }
 
     // IHD-50: used only by Entity Framework Core when it reads a ticket from the database.
@@ -56,7 +62,7 @@ public class Ticket
     public bool FlaggedForItManager { get; private set; }
 
     // IHD-57 / SR-07, SR-11: ticket priority (Normal or Urgent) and reason when lowered.
-    public TicketPriority Priority { get; private set; } = (TicketPriority)(-1);
+    public TicketPriority Priority { get; private set; } = TicketPriority.Normal;
 
     public string? PriorityLoweringReason { get; private set; }
 
@@ -157,13 +163,43 @@ public class Ticket
     // IHD-57 / SR-07, SR-11: only IT staff can change priority; lowering Urgent to Normal requires a reason.
     public void ChangePriority(TicketPriority newPriority, UserRole role, string? reason = null)
     {
-        throw new NotImplementedException();
+        EnsureNotClosed();
+        if (!Enum.IsDefined(newPriority))
+        {
+            throw new ArgumentOutOfRangeException(nameof(newPriority), newPriority, "Priority must be Normal or Urgent.");
+        }
+        if (role is not (UserRole.Technician or UserRole.ITManager))
+        {
+            throw new InvalidOperationException($"Current status: {Status}. Only IT staff can change ticket priority.");
+        }
+        if (Priority == TicketPriority.Urgent && newPriority == TicketPriority.Normal)
+        {
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                throw new ArgumentException("A reason is required when lowering priority from Urgent to Normal.", nameof(reason));
+            }
+            PriorityLoweringReason = reason;
+        }
+        else if (newPriority == TicketPriority.Urgent)
+        {
+            PriorityLoweringReason = null;
+        }
+        Priority = newPriority;
     }
 
     // IHD-57 / SR-12: only IT staff can set the ticket type from the allowed list.
     public void SetType(TicketType type, UserRole role)
     {
-        throw new NotImplementedException();
+        EnsureNotClosed();
+        if (!Enum.IsDefined(type))
+        {
+            throw new ArgumentOutOfRangeException(nameof(type), type, "Ticket type is not in the allowed list.");
+        }
+        if (role is not (UserRole.Technician or UserRole.ITManager))
+        {
+            throw new InvalidOperationException($"Current status: {Status}. Only IT staff can set ticket type.");
+        }
+        Type = type;
     }
 
         // IHD-56 / SR-31: every successful status change goes through here,
