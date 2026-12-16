@@ -112,6 +112,7 @@ Each scenario lists its initial conditions, normal flow, exceptions and final st
 
 - **E1 – No explanation given (step 2):** Zeynep answers "Not solved" but leaves the explanation empty. The system does not reopen the ticket and asks for the explanation (SR-25).
 - **E2 – Third "Not solved" answer:** The ticket has already been reopened twice (reopen count 2) and Zeynep answers "Not solved" again. The system moves the ticket to In Progress, removes Selin as the holder, assigns it to the IT Manager, Kemal, and flags it on the dashboard (SR-26, SR-34). Kemal either reassigns the ticket to another technician or takes it himself (SR-16).
+- **E2b – Urgent ticket, second "Not solved" answer (CR-02):** The ticket is Urgent and has already been reopened once (reopen count 1). Zeynep answers "Not solved" again. Because the ticket is Urgent, the system already moves it to In Progress, removes Selin, assigns it to Kemal and flags it on the dashboard (SR-26, CR-02).
 - **E3 – Answer to a closed ticket:** The ticket is already **Closed** when Zeynep tries to answer "Not solved". The system rejects the answer (SR-28). Zeynep opens a new ticket for the problem.
 
 ### Final state
