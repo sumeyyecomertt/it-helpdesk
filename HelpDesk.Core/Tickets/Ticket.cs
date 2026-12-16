@@ -44,8 +44,10 @@ public class Ticket
     // The IT staff member holding the ticket (SR-13); null until the ticket is assigned.
     public string? AssignedTechnician { get; private set; }
 
-    // IHD-55 / SR-26: "Not solved" answers that still return the ticket to the same holder.
+    // IHD-55 / SR-26, changed by IHD-61 / CR-02: "Not solved" answers that still return the
+    // ticket to the same holder. An Urgent ticket goes to the IT Manager one answer earlier.
     private const int MaxReopensWithSameHolder = 2;
+    private const int MaxReopensWithSameHolderWhenUrgent = 1;
 
     // IHD-55 / SR-25: how many times the requester answered "Not solved".
     public int ReopenCount { get; private set; }
@@ -209,12 +211,15 @@ public class Ticket
         ReopenCount++;
         Status = TicketStatus.InProgress;
 
-        var maxReopensWithSameHolder = Priority == TicketPriority.Urgent ? 1 : MaxReopensWithSameHolder;
-        if (ReopenCount > maxReopensWithSameHolder)
+        if (ReopenCount > ReopensAllowedWithSameHolder())
         {
             EscalateToItManager();
         }
     }
+
+    // CR-02: the priority at the time of the answer decides the limit.
+    private int ReopensAllowedWithSameHolder() =>
+        Priority == TicketPriority.Urgent ? MaxReopensWithSameHolderWhenUrgent : MaxReopensWithSameHolder;
 
     private void EscalateToItManager()
     {
