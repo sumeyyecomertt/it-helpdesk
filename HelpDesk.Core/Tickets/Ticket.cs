@@ -5,13 +5,13 @@ using HelpDesk.Core.Users;
 public class Ticket
 {
     // IHD-22 / SR-06: every ticket needs "what happened" and "where".
-    public Ticket(TimeProvider clock, string whatHappened, string where, string? requester = null)
-        : this(clock, whatHappened, where, TicketStatus.New, requester)
+    public Ticket(TimeProvider clock, string whatHappened, string where, string? requester = null, TicketPriority? priority = null)
+        : this(clock, whatHappened, where, TicketStatus.New, requester, priority)
     {
     }
 
     // Creates a ticket that is already in the given status.
-    public Ticket(TimeProvider clock, string whatHappened, string where, TicketStatus status, string? requester = null)
+    public Ticket(TimeProvider clock, string whatHappened, string where, TicketStatus status, string? requester = null, TicketPriority? priority = null)
     {
         WhatHappened = Required(whatHappened, nameof(whatHappened), "What happened is required.");
         Where = Required(where, nameof(where), "Where is required.");
@@ -19,6 +19,7 @@ public class Ticket
         Requester = requester;
         CreatedAt = clock.GetUtcNow();
         _clock = clock;
+        Priority = ResolvePriority(priority);
     }
 
     // IHD-50: used only by Entity Framework Core when it reads a ticket from the database.
@@ -54,6 +55,14 @@ public class Ticket
 
     // IHD-55 / SR-26, SR-34: true when the ticket is flagged for the IT Manager on the dashboard.
     public bool FlaggedForItManager { get; private set; }
+
+    // IHD-57 / SR-07, SR-11: ticket priority (Normal or Urgent) and reason when lowered.
+    public TicketPriority Priority { get; private set; } = TicketPriority.Normal;
+
+    public string? PriorityLoweringReason { get; private set; }
+
+    // IHD-57 / SR-12: ticket type set by IT staff.
+    public TicketType? Type { get; private set; }
 
     
     // IHD-56 / SR-31: the ticket's status history, oldest first.
@@ -155,6 +164,36 @@ public class Ticket
                 Reopen();
                 break;
         }
+    }
+
+    // IHD-57 / SR-07, SR-11: only IT staff can change priority; lowering Urgent to Normal requires a reason.
+    public void ChangePriority(TicketPriority newPriority, UserRole role, string? reason = null)
+    {
+        EnsureNotClosed();
+        EnsureKnownPriority(newPriority, nameof(newPriority));
+        EnsureItStaffMember(role, "change ticket priority");
+
+        if (Priority == TicketPriority.Urgent && newPriority == TicketPriority.Normal)
+        {
+            PriorityLoweringReason = Required(reason ?? string.Empty, nameof(reason),
+                "A reason is required when lowering priority from Urgent to Normal.");
+        }
+        else if (newPriority == TicketPriority.Urgent)
+        {
+            PriorityLoweringReason = null;
+        }
+
+        Priority = newPriority;
+    }
+
+    // IHD-57 / SR-12: only IT staff can set the ticket type from the allowed list.
+    public void SetType(TicketType type, UserRole role)
+    {
+        EnsureNotClosed();
+        EnsureKnownTicketType(type);
+        EnsureItStaffMember(role, "set ticket type");
+
+        Type = type;
     }
 
         // IHD-56 / SR-31: every successful status change goes through here,
@@ -298,6 +337,38 @@ public class Ticket
         {
             throw new InvalidOperationException(
                 $"Current status: {Status}. The ticket is already held by {AssignedTechnician}.");
+        }
+    }
+
+    private static TicketPriority ResolvePriority(TicketPriority? priority)
+    {
+        var resolved = priority ?? TicketPriority.Normal;
+        EnsureKnownPriority(resolved, nameof(priority));
+        return resolved;
+    }
+
+    private static void EnsureKnownPriority(TicketPriority priority, string paramName)
+    {
+        if (!Enum.IsDefined(priority))
+        {
+            throw new ArgumentOutOfRangeException(paramName, priority, "Priority must be Normal or Urgent.");
+        }
+    }
+
+    private static void EnsureKnownTicketType(TicketType type)
+    {
+        if (!Enum.IsDefined(type))
+        {
+            throw new ArgumentOutOfRangeException(nameof(type), type, "Ticket type is not in the allowed list.");
+        }
+    }
+
+    private void EnsureItStaffMember(UserRole role, string action)
+    {
+        if (role is not (UserRole.Technician or UserRole.ITManager))
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only IT staff can {action}.");
         }
     }
 }
