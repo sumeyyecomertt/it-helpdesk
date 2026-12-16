@@ -5,13 +5,13 @@ using HelpDesk.Core.Users;
 public class Ticket
 {
     // IHD-22 / SR-06: every ticket needs "what happened" and "where".
-    public Ticket(TimeProvider clock, string whatHappened, string where, string? requester = null)
-        : this(clock, whatHappened, where, TicketStatus.New, requester)
+    public Ticket(TimeProvider clock, string whatHappened, string where, string? requester = null, TicketPriority? priority = null)
+        : this(clock, whatHappened, where, TicketStatus.New, requester, priority)
     {
     }
 
     // Creates a ticket that is already in the given status.
-    public Ticket(TimeProvider clock, string whatHappened, string where, TicketStatus status, string? requester = null)
+    public Ticket(TimeProvider clock, string whatHappened, string where, TicketStatus status, string? requester = null, TicketPriority? priority = null)
     {
         WhatHappened = Required(whatHappened, nameof(whatHappened), "What happened is required.");
         Where = Required(where, nameof(where), "Where is required.");
@@ -54,6 +54,14 @@ public class Ticket
 
     // IHD-55 / SR-26, SR-34: true when the ticket is flagged for the IT Manager on the dashboard.
     public bool FlaggedForItManager { get; private set; }
+
+    // IHD-57 / SR-07, SR-11: ticket priority (Normal or Urgent) and reason when lowered.
+    public TicketPriority Priority { get; private set; } = (TicketPriority)(-1);
+
+    public string? PriorityLoweringReason { get; private set; }
+
+    // IHD-57 / SR-12: ticket type set by IT staff.
+    public TicketType? Type { get; private set; }
 
     
     // IHD-56 / SR-31: the ticket's status history, oldest first.
@@ -144,6 +152,18 @@ public class Ticket
                 Reopen();
                 break;
         }
+    }
+
+    // IHD-57 / SR-07, SR-11: only IT staff can change priority; lowering Urgent to Normal requires a reason.
+    public void ChangePriority(TicketPriority newPriority, UserRole role, string? reason = null)
+    {
+        throw new NotImplementedException();
+    }
+
+    // IHD-57 / SR-12: only IT staff can set the ticket type from the allowed list.
+    public void SetType(TicketType type, UserRole role)
+    {
+        throw new NotImplementedException();
     }
 
         // IHD-56 / SR-31: every successful status change goes through here,
