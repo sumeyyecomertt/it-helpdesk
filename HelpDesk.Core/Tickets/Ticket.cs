@@ -19,12 +19,7 @@ public class Ticket
         Requester = requester;
         CreatedAt = clock.GetUtcNow();
         _clock = clock;
-        var resolvedPriority = priority ?? TicketPriority.Normal;
-        if (!Enum.IsDefined(resolvedPriority))
-        {
-            throw new ArgumentOutOfRangeException(nameof(priority), priority, "Priority must be Normal or Urgent.");
-        }
-        Priority = resolvedPriority;
+        Priority = ResolvePriority(priority);
     }
 
     // IHD-50: used only by Entity Framework Core when it reads a ticket from the database.
@@ -164,26 +159,19 @@ public class Ticket
     public void ChangePriority(TicketPriority newPriority, UserRole role, string? reason = null)
     {
         EnsureNotClosed();
-        if (!Enum.IsDefined(newPriority))
-        {
-            throw new ArgumentOutOfRangeException(nameof(newPriority), newPriority, "Priority must be Normal or Urgent.");
-        }
-        if (role is not (UserRole.Technician or UserRole.ITManager))
-        {
-            throw new InvalidOperationException($"Current status: {Status}. Only IT staff can change ticket priority.");
-        }
+        EnsureKnownPriority(newPriority, nameof(newPriority));
+        EnsureItStaffMember(role, "change ticket priority");
+
         if (Priority == TicketPriority.Urgent && newPriority == TicketPriority.Normal)
         {
-            if (string.IsNullOrWhiteSpace(reason))
-            {
-                throw new ArgumentException("A reason is required when lowering priority from Urgent to Normal.", nameof(reason));
-            }
-            PriorityLoweringReason = reason;
+            PriorityLoweringReason = Required(reason ?? string.Empty, nameof(reason),
+                "A reason is required when lowering priority from Urgent to Normal.");
         }
         else if (newPriority == TicketPriority.Urgent)
         {
             PriorityLoweringReason = null;
         }
+
         Priority = newPriority;
     }
 
@@ -191,14 +179,9 @@ public class Ticket
     public void SetType(TicketType type, UserRole role)
     {
         EnsureNotClosed();
-        if (!Enum.IsDefined(type))
-        {
-            throw new ArgumentOutOfRangeException(nameof(type), type, "Ticket type is not in the allowed list.");
-        }
-        if (role is not (UserRole.Technician or UserRole.ITManager))
-        {
-            throw new InvalidOperationException($"Current status: {Status}. Only IT staff can set ticket type.");
-        }
+        EnsureKnownTicketType(type);
+        EnsureItStaffMember(role, "set ticket type");
+
         Type = type;
     }
 
@@ -334,6 +317,38 @@ public class Ticket
         {
             throw new InvalidOperationException(
                 $"Current status: {Status}. The ticket is already held by {AssignedTechnician}.");
+        }
+    }
+
+    private static TicketPriority ResolvePriority(TicketPriority? priority)
+    {
+        var resolved = priority ?? TicketPriority.Normal;
+        EnsureKnownPriority(resolved, nameof(priority));
+        return resolved;
+    }
+
+    private static void EnsureKnownPriority(TicketPriority priority, string paramName)
+    {
+        if (!Enum.IsDefined(priority))
+        {
+            throw new ArgumentOutOfRangeException(paramName, priority, "Priority must be Normal or Urgent.");
+        }
+    }
+
+    private static void EnsureKnownTicketType(TicketType type)
+    {
+        if (!Enum.IsDefined(type))
+        {
+            throw new ArgumentOutOfRangeException(nameof(type), type, "Ticket type is not in the allowed list.");
+        }
+    }
+
+    private void EnsureItStaffMember(UserRole role, string action)
+    {
+        if (role is not (UserRole.Technician or UserRole.ITManager))
+        {
+            throw new InvalidOperationException(
+                $"Current status: {Status}. Only IT staff can {action}.");
         }
     }
 }
