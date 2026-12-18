@@ -1,4 +1,4 @@
-﻿using HelpDesk.Core.Tickets;
+using HelpDesk.Core.Tickets;
 using HelpDesk.Core.Users;
 
 namespace HelpDesk.Api.Tickets;
@@ -7,7 +7,8 @@ namespace HelpDesk.Api.Tickets;
 // (Sprint 3, IHD-72) it is sent with the request.
 public sealed record CreateTicketRequest(string? WhatHappened, string? Where, string? Requester = null);
 
-public sealed record ChangeTicketStatusRequest(TicketStatus Status, string? Technician = null);
+// IHD-91 / IHD-92: Role is sent with status changes until login exists (Sprint 3, IHD-72).
+public sealed record ChangeTicketStatusRequest(TicketStatus Status, string? Technician = null, UserRole? Role = null);
 
 public sealed record TicketResponse(
     int Id,
