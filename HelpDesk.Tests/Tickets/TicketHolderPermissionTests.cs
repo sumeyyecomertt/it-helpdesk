@@ -1,11 +1,12 @@
-﻿using HelpDesk.Core.Tickets;
+using HelpDesk.Core.Tickets;
 using HelpDesk.Core.Users;
 using HelpDesk.Tests.TestDoubles;
 
 namespace HelpDesk.Tests.Tickets;
 
-// IHD-53 / SR-21: only the IT staff member holding the ticket may move it
-// to In Progress, On Hold, or Resolved; anyone else is rejected and the status stays the same.
+// IHD-53 / IHD-92 / SR-21: only the IT staff member holding the ticket may move it
+// to In Progress, On Hold, or Resolved; the IT Manager may also move an In Progress
+// ticket to Resolved (decision table R12, R13, R22).
 public class TicketHolderPermissionTests
 {
     private static readonly DateTimeOffset FixedNow =
@@ -111,6 +112,94 @@ public class TicketHolderPermissionTests
 
         Assert.IsType<InvalidOperationException>(error);
         Assert.Equal(TicketStatus.InProgress, ticket.Status);
+    }
+
+    // IHD-92 / SR-21, R13: the IT Manager may move an In Progress ticket to Resolved.
+    [Fact]
+    public void HeldTicket_ItManagerMovesToResolved_ChangesStatusToResolvedAndRecordsHistory()
+    {
+        var ticket = CreateTicketHeldBy("Selin");
+
+        ticket.ChangeStatus(TicketStatus.Resolved, "Kemal", UserRole.ITManager);
+
+        Assert.Equal(TicketStatus.Resolved, ticket.Status);
+        Assert.Equal(2, ticket.History.Count);
+        Assert.Equal(
+            new StatusChange(TicketStatus.InProgress, TicketStatus.Resolved, UserRole.ITManager, FixedNow),
+            ticket.History[1]);
+    }
+
+    // IHD-92 / SR-21, SR-26 (IHD-55): Normal ticket escalated on 3rd "Not solved" (no technician holder)
+    // can be resolved by the IT Manager.
+    [Fact]
+    public void EscalatedNormalTicket_ItManagerMovesToResolved_ChangesStatusToResolvedAndRecordsHistory()
+    {
+        var ticket = new Ticket(new FixedClock(FixedNow), "Printer not working", "Room 101", "Ayse", TicketPriority.Normal);
+        ticket.Take("Selin", UserRole.Technician);
+        for (var i = 0; i < 3; i++)
+        {
+            ticket.ChangeStatus(TicketStatus.Resolved, "Selin", UserRole.Technician);
+            ticket.Answer(RequesterAnswer.NotSolved, "Ayse", UserRole.Requester);
+        }
+
+        Assert.True(ticket.AssignedToItManager);
+        Assert.Null(ticket.AssignedTechnician);
+
+        ticket.ChangeStatus(TicketStatus.Resolved, "Kemal", UserRole.ITManager);
+
+        Assert.Equal(TicketStatus.Resolved, ticket.Status);
+        Assert.Equal(UserRole.ITManager, ticket.History[^1].Role);
+        Assert.Equal(TicketStatus.Resolved, ticket.History[^1].NewStatus);
+    }
+
+    // IHD-92 / SR-21, SR-26, CR-02 (IHD-61): Urgent ticket escalated on 2nd "Not solved" (no technician holder)
+    // can be resolved by the IT Manager.
+    [Fact]
+    public void EscalatedUrgentTicket_ItManagerMovesToResolved_ChangesStatusToResolvedAndRecordsHistory()
+    {
+        var ticket = new Ticket(new FixedClock(FixedNow), "Server down", "Warehouse 1", "Ayse", TicketPriority.Urgent);
+        ticket.Take("Selin", UserRole.Technician);
+        for (var i = 0; i < 2; i++)
+        {
+            ticket.ChangeStatus(TicketStatus.Resolved, "Selin", UserRole.Technician);
+            ticket.Answer(RequesterAnswer.NotSolved, "Ayse", UserRole.Requester);
+        }
+
+        Assert.True(ticket.AssignedToItManager);
+        Assert.Null(ticket.AssignedTechnician);
+
+        ticket.ChangeStatus(TicketStatus.Resolved, "Kemal", UserRole.ITManager);
+
+        Assert.Equal(TicketStatus.Resolved, ticket.Status);
+        Assert.Equal(UserRole.ITManager, ticket.History[^1].Role);
+        Assert.Equal(TicketStatus.Resolved, ticket.History[^1].NewStatus);
+    }
+
+    // IHD-92 / SR-21, R12: IT Manager cannot move an In Progress ticket to On Hold.
+    [Fact]
+    public void HeldTicket_ItManagerMovesToOnHold_IsRejectedAndStatusStaysUnchanged()
+    {
+        var ticket = CreateTicketHeldBy("Selin");
+
+        var error = Record.Exception(() =>
+            ticket.ChangeStatus(TicketStatus.OnHold, "Kemal", UserRole.ITManager));
+
+        Assert.IsType<InvalidOperationException>(error);
+        Assert.Equal(TicketStatus.InProgress, ticket.Status);
+        Assert.Single(ticket.History);
+    }
+
+    // IHD-92 / SR-21, R22: IT Manager cannot move an On Hold ticket back to In Progress.
+    [Fact]
+    public void HeldOnHoldTicket_ItManagerMovesToInProgress_IsRejectedAndStatusStaysUnchanged()
+    {
+        var ticket = CreateOnHoldTicketHeldBy("Selin");
+
+        var error = Record.Exception(() =>
+            ticket.ChangeStatus(TicketStatus.InProgress, "Kemal", UserRole.ITManager));
+
+        Assert.IsType<InvalidOperationException>(error);
+        Assert.Equal(TicketStatus.OnHold, ticket.Status);
     }
 
     [Fact]

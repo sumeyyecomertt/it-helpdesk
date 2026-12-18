@@ -1,4 +1,4 @@
-﻿namespace HelpDesk.Core.Tickets;
+namespace HelpDesk.Core.Tickets;
 
 using HelpDesk.Core.Users;
 
@@ -66,7 +66,7 @@ public class Ticket
     // IHD-57 / SR-12: ticket type set by IT staff.
     public TicketType? Type { get; private set; }
 
-    
+
     // IHD-56 / SR-31: the ticket's status history, oldest first.
     private readonly List<StatusChange> _history = new();
 
@@ -75,19 +75,30 @@ public class Ticket
     // IHD-56: the clock used to time each status change (SR-32: adjustable in tests).
     private readonly TimeProvider _clock = TimeProvider.System;
 
+    // IHD-91 / SR-18: checks whether a direct status change from the current status is allowed.
+    public bool CanChangeStatusTo(TicketStatus newStatus) =>
+        (Status, newStatus) is
+            (TicketStatus.New, TicketStatus.InProgress) or
+            (TicketStatus.InProgress, TicketStatus.OnHold) or
+            (TicketStatus.InProgress, TicketStatus.Resolved) or
+            (TicketStatus.OnHold, TicketStatus.InProgress);
+
     public void ChangeStatus(TicketStatus newStatus)
     {
         EnsureNotClosed();
+        EnsureCanChangeStatusTo(newStatus);
 
         Status = newStatus;
     }
 
-    // IHD-53 / SR-21: only the IT staff member holding the ticket may move it
-    // to In Progress, On Hold, or Resolved.
+    // IHD-53 / IHD-91 / IHD-92 / SR-18, SR-19, SR-21: validates allowed transitions;
+    // only the IT staff member holding the ticket may move it to In Progress, On Hold,
+    // or Resolved, and the IT Manager may also move an In Progress ticket to Resolved.
     // IHD-56 / SR-31: a successful change is stored in the history.
     public void ChangeStatus(TicketStatus newStatus, string? user, UserRole role)
     {
         EnsureNotClosed();
+        EnsureCanChangeStatusTo(newStatus);
 
         if (RequiresHolderPermission(newStatus))
         {
@@ -105,10 +116,11 @@ public class Ticket
         AssignedTechnician = technician;
     }
 
-    // IHD-29: only the assigned technician can move the ticket to In Progress (SR-21, IHD-28).
+    // IHD-29 / IHD-91: only the assigned technician can move the ticket to In Progress (SR-18, SR-21, IHD-28).
     public void StartWork(string? technician)
     {
         EnsureNotClosed();
+        EnsureCanChangeStatusTo(TicketStatus.InProgress);
         EnsureAssignedTo(technician);
 
         Status = TicketStatus.InProgress;
@@ -198,14 +210,14 @@ public class Ticket
         Type = type;
     }
 
-        // IHD-56 / SR-31: every successful status change goes through here,
+    // IHD-56 / SR-31: every successful status change goes through here,
     // so it is always stored in the history with the role and time.
     private void MoveTo(TicketStatus newStatus, UserRole role)
     {
         _history.Add(new StatusChange(Status, newStatus, role, _clock.GetUtcNow()));
         Status = newStatus;
     }
-    
+
     private void Reopen()
     {
         ReopenCount++;
@@ -250,16 +262,66 @@ public class Ticket
         }
     }
 
+    // IHD-91 / SR-18, SR-19: reject every transition not allowed from the current status,
+    // stating the current status and the allowed next statuses.
+    private void EnsureCanChangeStatusTo(TicketStatus newStatus)
+    {
+        if (CanChangeStatusTo(newStatus))
+        {
+            return;
+        }
+
+        if (Status == TicketStatus.Resolved && newStatus == TicketStatus.InProgress)
+        {
+            throw new InvalidOperationException(
+                "Current status: Resolved. Allowed next statuses: Closed, In Progress. Only the requester can reopen a Resolved ticket with a Not solved answer.");
+        }
+
+        throw new InvalidOperationException(
+            $"Current status: {FormatStatus(Status)}. Allowed next statuses: {AllowedNextStatuses(Status)}.");
+    }
+
+    public static string FormatStatus(TicketStatus status) => status switch
+    {
+        TicketStatus.New => "New",
+        TicketStatus.InProgress => "In Progress",
+        TicketStatus.OnHold => "On Hold",
+        TicketStatus.Resolved => "Resolved",
+        TicketStatus.Closed => "Closed",
+        _ => status.ToString()
+    };
+
+    private static string AllowedNextStatuses(TicketStatus status) => status switch
+    {
+        TicketStatus.New => "In Progress",
+        TicketStatus.InProgress => "On Hold, Resolved",
+        TicketStatus.OnHold => "In Progress",
+        TicketStatus.Resolved => "Closed, In Progress",
+        TicketStatus.Closed => "none",
+        _ => "none"
+    };
+
     private bool IsAssignedTo(string? technician) =>
         AssignedTechnician is not null && technician == AssignedTechnician;
 
+    // IHD-53 / IHD-92 / SR-21 (R12, R13, R22): holding Technician may move to In Progress, On Hold, or Resolved;
+    // IT Manager may also move an In Progress ticket to Resolved without being AssignedTechnician.
     private void EnsureHeldByItStaff(string? user, UserRole role, TicketStatus targetStatus)
     {
-        if (role != UserRole.Technician || !IsAssignedTo(user))
+        var isHoldingTechnician = role == UserRole.Technician && IsAssignedTo(user);
+        var isItManagerResolving = targetStatus == TicketStatus.Resolved && role == UserRole.ITManager;
+
+        if (isHoldingTechnician || isItManagerResolving)
         {
-            throw new InvalidOperationException(
-                $"Current status: {Status}. Only the IT staff member holding the ticket can move it to {targetStatus}.");
+            return;
         }
+
+        var allowedActor = targetStatus == TicketStatus.Resolved
+            ? "Only the IT staff member holding the ticket or the IT Manager can move it to Resolved."
+            : $"Only the IT staff member holding the ticket can move it to {FormatStatus(targetStatus)}.";
+
+        throw new InvalidOperationException(
+            $"Current status: {FormatStatus(Status)}. {allowedActor}");
     }
 
     private void EnsureAssignedTo(string? technician)
@@ -267,7 +329,7 @@ public class Ticket
         if (!IsAssignedTo(technician))
         {
             throw new InvalidOperationException(
-                $"Current status: {Status}. Only the assigned technician can move the ticket to In Progress.");
+                $"Current status: {FormatStatus(Status)}. Only the assigned technician can move the ticket to In Progress.");
         }
     }
 
@@ -276,7 +338,7 @@ public class Ticket
         if (string.IsNullOrWhiteSpace(technician))
         {
             throw new InvalidOperationException(
-                $"Current status: {Status}. A technician is required to assign the ticket.");
+                $"Current status: {FormatStatus(Status)}. A technician is required to assign the ticket.");
         }
     }
 
@@ -285,7 +347,7 @@ public class Ticket
         if (role != UserRole.ITManager)
         {
             throw new InvalidOperationException(
-                $"Current status: {Status}. Only the IT Manager can assign or reassign a ticket.");
+                $"Current status: {FormatStatus(Status)}. Only the IT Manager can assign or reassign a ticket.");
         }
     }
 
@@ -294,7 +356,7 @@ public class Ticket
         if (!Enum.IsDefined(answer))
         {
             throw new ArgumentOutOfRangeException(nameof(answer), answer,
-                $"Current status: {Status}. The answer must be Confirm, Not solved or Not tested yet.");
+                $"Current status: {FormatStatus(Status)}. The answer must be Confirm, Not solved or Not tested yet.");
         }
     }
 
@@ -306,7 +368,7 @@ public class Ticket
         if (!IsRequester(user, role))
         {
             throw new InvalidOperationException(
-                $"Current status: {Status}. Only the requester of the ticket can answer.");
+                $"Current status: {FormatStatus(Status)}. Only the requester of the ticket can answer.");
         }
     }
 
@@ -315,7 +377,7 @@ public class Ticket
         if (Status != TicketStatus.Resolved)
         {
             throw new InvalidOperationException(
-                $"Current status: {Status}. Only a Resolved ticket can be answered.");
+                $"Current status: {FormatStatus(Status)}. Only a Resolved ticket can be answered.");
         }
     }
 
@@ -324,7 +386,7 @@ public class Ticket
         if (Status != TicketStatus.Resolved)
         {
             throw new InvalidOperationException(
-                $"Current status: {Status}. Only a Resolved ticket can be closed.");
+                $"Current status: {FormatStatus(Status)}. Allowed next statuses: {AllowedNextStatuses(Status)}. Only a Resolved ticket can be closed.");
         }
     }
 
@@ -333,7 +395,7 @@ public class Ticket
         if (role != UserRole.Technician)
         {
             throw new InvalidOperationException(
-                $"Current status: {Status}. Only IT staff can take a ticket.");
+                $"Current status: {FormatStatus(Status)}. Only IT staff can take a ticket.");
         }
     }
 
@@ -342,7 +404,7 @@ public class Ticket
         if (AssignedTechnician is not null)
         {
             throw new InvalidOperationException(
-                $"Current status: {Status}. The ticket is already held by {AssignedTechnician}.");
+                $"Current status: {FormatStatus(Status)}. The ticket is already held by {AssignedTechnician}.");
         }
     }
 
@@ -374,7 +436,7 @@ public class Ticket
         if (role is not (UserRole.Technician or UserRole.ITManager))
         {
             throw new InvalidOperationException(
-                $"Current status: {Status}. Only IT staff can {action}.");
+                $"Current status: {FormatStatus(Status)}. Only IT staff can {action}.");
         }
     }
 }

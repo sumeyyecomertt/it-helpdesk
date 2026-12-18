@@ -115,6 +115,7 @@ app.MapGet("/tickets/{id:int}", (int id, TicketStore store) =>
 .WithName("GetTicket")
 .WithOpenApi();
 
+// IHD-91 / IHD-92: enforces SR-18/SR-19 transitions, SR-21 holder/manager permissions, and SR-31 history.
 app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest request, TicketStore store, ILogger<Program> logger) =>
 {
     var ticket = store.Find(id);
@@ -128,14 +129,52 @@ app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest requ
         switch (request.Status)
         {
             case TicketStatus.InProgress:
-                if (ticket.Status != TicketStatus.Closed
-                    && ticket.AssignedTechnician is null
-                    && !string.IsNullOrWhiteSpace(request.Technician))
+                if (request.Role is { } inProgressRole)
                 {
-                    ticket.Assign(request.Technician);
+                    if (ticket.Status == TicketStatus.New && ticket.AssignedTechnician is null)
+                    {
+                        ticket.Take(request.Technician ?? string.Empty, inProgressRole);
+                    }
+                    else
+                    {
+                        ticket.ChangeStatus(TicketStatus.InProgress, request.Technician, inProgressRole);
+                    }
+                }
+                else if (ticket.Status == TicketStatus.New)
+                {
+                    // Temporary Sprint 1 fallback for New -> InProgress until login exists (Sprint 3, IHD-72).
+                    if (ticket.AssignedTechnician is null && !string.IsNullOrWhiteSpace(request.Technician))
+                    {
+                        ticket.Assign(request.Technician);
+                    }
+
+                    ticket.StartWork(request.Technician);
+                }
+                else if (ticket.Status == TicketStatus.OnHold)
+                {
+                    throw new InvalidOperationException(
+                        "Current status: On Hold. Role is required to move a ticket to In Progress.");
+                }
+                else
+                {
+                    ticket.StartWork(request.Technician);
+                }
+                break;
+
+            case TicketStatus.OnHold:
+            case TicketStatus.Resolved:
+                if (!ticket.CanChangeStatusTo(request.Status))
+                {
+                    ticket.ChangeStatus(request.Status);
                 }
 
-                ticket.StartWork(request.Technician);
+                if (request.Role is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Current status: {Ticket.FormatStatus(ticket.Status)}. Role is required to move a ticket to {Ticket.FormatStatus(request.Status)}.");
+                }
+
+                ticket.ChangeStatus(request.Status, request.Technician, request.Role.Value);
                 break;
 
             case TicketStatus.Closed:
