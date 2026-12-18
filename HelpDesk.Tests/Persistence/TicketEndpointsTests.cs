@@ -7,10 +7,10 @@ using HelpDesk.Core.Tickets;
 
 namespace HelpDesk.Tests.Persistence;
 
-// IHD-58 API acceptance tests: take, answer, list and reassign through the real API
-// with a SQLite test database. Until login exists (Sprint 3), the user and role are sent
-// with the request. Each test uses its own user names, because the tests in this class
-// share one database.
+// IHD-58 / IHD-91 / IHD-92 API acceptance tests: take, answer, list, reassign, and
+// status transitions/permissions through the real API with a SQLite test database.
+// Until login exists (Sprint 3), the user and role are sent with the request.
+// Each test uses its own user names, because the tests in this class share one database.
 public class TicketEndpointsTests : IClassFixture<HelpDeskApiFactory>
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -104,6 +104,127 @@ public class TicketEndpointsTests : IClassFixture<HelpDeskApiFactory>
         Assert.Equal("Emre", afterReassigned!.AssignedTechnician);
     }
 
+    // IHD-91 / SR-18, SR-19: New -> Resolved is rejected with current status and allowed next statuses.
+    [Fact]
+    public async Task PatchStatus_NewToResolved_IsRejectedWithAllowedNextStatusesAndStaysNew()
+    {
+        var ticket = await CreateTicket("Keyboard stuck", "Room 301", "Pinar");
+
+        var response = await _client.PatchAsJsonAsync(
+            $"/tickets/{ticket.Id}/status", new { status = "Resolved" }, Json);
+        var body = await response.Content.ReadAsStringAsync();
+        var stored = _factory.ReadStoredTicket(ticket.Id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Current status: New", body);
+        Assert.Contains("Allowed next statuses: In Progress", body);
+        Assert.Equal(TicketStatus.New, stored!.Status);
+    }
+
+    // IHD-91 / SR-18, SR-19: OnHold -> Resolved is rejected and ticket stays OnHold.
+    [Fact]
+    public async Task PatchStatus_OnHoldToResolved_IsRejectedAndStaysOnHold()
+    {
+        var ticket = await CreateTicket("Label printer jam", "Warehouse 3", "Kaan");
+        await Take(ticket.Id, "Mert");
+
+        var onHold = await _client.PatchAsJsonAsync(
+            $"/tickets/{ticket.Id}/status",
+            new { status = "OnHold", technician = "Mert", role = "Technician" }, Json);
+        Assert.Equal(HttpStatusCode.OK, onHold.StatusCode);
+
+        var response = await _client.PatchAsJsonAsync(
+            $"/tickets/{ticket.Id}/status",
+            new { status = "Resolved", technician = "Mert", role = "Technician" }, Json);
+        var body = await response.Content.ReadAsStringAsync();
+        var stored = _factory.ReadStoredTicket(ticket.Id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Current status: On Hold", body);
+        Assert.Contains("Allowed next statuses: In Progress", body);
+        Assert.Equal(TicketStatus.OnHold, stored!.Status);
+    }
+
+    // IHD-91 / SR-21: PATCH /status to Resolved without role is rejected.
+    [Fact]
+    public async Task PatchStatus_InProgressToResolvedWithoutRole_IsRejectedAndStaysInProgress()
+    {
+        var ticket = await CreateTicket("VPN drops", "Head office", "Seda");
+        await Take(ticket.Id, "Arda");
+
+        var response = await _client.PatchAsJsonAsync(
+            $"/tickets/{ticket.Id}/status",
+            new { status = "Resolved", technician = "Arda" }, Json);
+        var stored = _factory.ReadStoredTicket(ticket.Id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(TicketStatus.InProgress, stored!.Status);
+    }
+
+    // IHD-91 / SR-21: non-holder technician cannot resolve another technician's ticket via PATCH /status.
+    [Fact]
+    public async Task PatchStatus_InProgressToResolvedByNonHolder_IsRejectedAndStaysInProgress()
+    {
+        var ticket = await CreateTicket("Wi-Fi slow", "Room 102", "Nehir");
+        await Take(ticket.Id, "Kerem");
+
+        var response = await _client.PatchAsJsonAsync(
+            $"/tickets/{ticket.Id}/status",
+            new { status = "Resolved", technician = "Yusuf", role = "Technician" }, Json);
+        var stored = _factory.ReadStoredTicket(ticket.Id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(TicketStatus.InProgress, stored!.Status);
+    }
+
+    // IHD-91 / SR-21: holding technician can move their InProgress ticket to Resolved via PATCH /status.
+    [Fact]
+    public async Task PatchStatus_InProgressToResolvedByHoldingTechnician_MovesTicketToResolved()
+    {
+        var ticket = await CreateTicket("Headset muted", "Room 105", "Ceren");
+        await Take(ticket.Id, "Baris");
+
+        var response = await _client.PatchAsJsonAsync(
+            $"/tickets/{ticket.Id}/status",
+            new { status = "Resolved", technician = "Baris", role = "Technician" }, Json);
+        var stored = _factory.ReadStoredTicket(ticket.Id);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(TicketStatus.Resolved, stored!.Status);
+    }
+
+    // IHD-92 / SR-21, R13: IT Manager can move an InProgress ticket to Resolved via PATCH /status.
+    [Fact]
+    public async Task PatchStatus_InProgressToResolvedByItManager_MovesTicketToResolved()
+    {
+        var ticket = await CreateTicket("ERP login error", "Head office", "Bora");
+        await Take(ticket.Id, "Onur");
+
+        var response = await _client.PatchAsJsonAsync(
+            $"/tickets/{ticket.Id}/status",
+            new { status = "Resolved", technician = "Kemal", role = "ITManager" }, Json);
+        var stored = _factory.ReadStoredTicket(ticket.Id);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(TicketStatus.Resolved, stored!.Status);
+    }
+
+    // IHD-92 / SR-21, R12: IT Manager cannot move an InProgress ticket to OnHold via PATCH /status.
+    [Fact]
+    public async Task PatchStatus_InProgressToOnHoldByItManager_IsRejectedAndStaysInProgress()
+    {
+        var ticket = await CreateTicket("Docking station dead", "Room 210", "Tuna");
+        await Take(ticket.Id, "Furkan");
+
+        var response = await _client.PatchAsJsonAsync(
+            $"/tickets/{ticket.Id}/status",
+            new { status = "OnHold", technician = "Kemal", role = "ITManager" }, Json);
+        var stored = _factory.ReadStoredTicket(ticket.Id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(TicketStatus.InProgress, stored!.Status);
+    }
+
     private async Task<TicketResponse> CreateTicket(string whatHappened, string where, string requester)
     {
         var response = await _client.PostAsJsonAsync("/tickets", new { whatHappened, where, requester }, Json);
@@ -117,7 +238,8 @@ public class TicketEndpointsTests : IClassFixture<HelpDeskApiFactory>
         await Take(ticket.Id, staffMember);
 
         var resolved = await _client.PatchAsJsonAsync(
-            $"/tickets/{ticket.Id}/status", new { status = "Resolved" }, Json);
+            $"/tickets/{ticket.Id}/status",
+            new { status = "Resolved", technician = staffMember, role = "Technician" }, Json);
         Assert.Equal(HttpStatusCode.OK, resolved.StatusCode);
 
         return ticket;
