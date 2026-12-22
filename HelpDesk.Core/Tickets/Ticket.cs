@@ -74,7 +74,13 @@ public class Ticket
     
     public bool IsOverdue()
     {
-        throw new NotImplementedException();
+        if (Status != TicketStatus.New)
+        {
+            return false;
+        }
+
+        var limit = Priority == TicketPriority.Urgent ? TimeSpan.FromMinutes(30) : TimeSpan.FromHours(4);
+        return HelpDesk.Core.Calendar.BusinessCalendar.WorkingTimeBetween(CreatedAt, _clock.GetUtcNow()) > limit;
     }
 
     // IHD-56: the clock used to time each status change (SR-32: adjustable in tests).
