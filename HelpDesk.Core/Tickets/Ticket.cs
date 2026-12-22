@@ -86,8 +86,29 @@ public class Ticket
         Status == TicketStatus.New
         && BusinessCalendar.WorkingTimeBetween(CreatedAt, _clock.GetUtcNow()) > ResponseLimit;
     
+        // IHD-70 / SR-27: when the ticket last moved to Resolved; the automatic closing period starts here.
+    public DateTimeOffset? ResolvedAt { get; private set; }
+
+    // IHD-70 / SR-27: default automatic closing period (2 business days, SR-30).
+    private const int AutoCloseBusinessDays = 2;
+
     // IHD-70 / SR-27: closes a Resolved ticket automatically when the closing period has passed.
-    public bool CloseAutomaticallyIfDue() => false;
+    public bool CloseAutomaticallyIfDue()
+    {
+        if (Status != TicketStatus.Resolved || ResolvedAt is null)
+        {
+            return false;
+        }
+
+        var closesAt = BusinessCalendar.AddBusinessDays(ResolvedAt.Value, AutoCloseBusinessDays);
+        if (_clock.GetUtcNow() < closesAt)
+        {
+            return false;
+        }
+
+        Status = TicketStatus.Closed;
+        return true;
+    }
 
     // IHD-56: the clock used to time each status change (SR-32: adjustable in tests).
     private readonly TimeProvider _clock = TimeProvider.System;
@@ -105,6 +126,10 @@ public class Ticket
         EnsureNotClosed();
         EnsureCanChangeStatusTo(newStatus);
 
+         if (newStatus == TicketStatus.Resolved)
+        {
+            ResolvedAt = _clock.GetUtcNow();
+        }
         Status = newStatus;
     }
 
@@ -232,6 +257,10 @@ public class Ticket
     private void MoveTo(TicketStatus newStatus, UserRole role)
     {
         _history.Add(new StatusChange(Status, newStatus, role, _clock.GetUtcNow()));
+        if (newStatus == TicketStatus.Resolved)
+        {
+            ResolvedAt = _clock.GetUtcNow();
+        }
         Status = newStatus;
     }
 

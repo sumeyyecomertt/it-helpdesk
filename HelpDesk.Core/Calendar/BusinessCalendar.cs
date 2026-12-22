@@ -74,4 +74,25 @@ public static class BusinessCalendar
 
         return periodEnd > periodStart ? periodEnd - periodStart : TimeSpan.Zero;
     }
+
+    
+    // IHD-70 / SR-27: the moment that is the given number of business days after start,
+    // at the same time of day. Weekends and public holidays are skipped.
+    public static DateTimeOffset AddBusinessDays(DateTimeOffset start, int businessDays)
+    {
+        var result = start.ToOffset(TurkeyOffset);
+        var added = 0;
+
+        while (added < businessDays)
+        {
+            result = result.AddDays(1);
+            if (IsBusinessDay(DateOnly.FromDateTime(result.DateTime)))
+            {
+                added++;
+            }
+        }
+
+        return result;
+    }
+
 }
