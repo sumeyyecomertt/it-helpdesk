@@ -1,5 +1,6 @@
 ﻿namespace HelpDesk.Core.Tickets;
 
+using HelpDesk.Core.Calendar;
 using HelpDesk.Core.Users;
 
 public class Ticket
@@ -71,17 +72,19 @@ public class Ticket
     private readonly List<StatusChange> _history = new();
 
     public IReadOnlyList<StatusChange> History => _history;
-    
-    public bool IsOverdue()
-    {
-        if (Status != TicketStatus.New)
-        {
-            return false;
-        }
 
-        var limit = Priority == TicketPriority.Urgent ? TimeSpan.FromMinutes(30) : TimeSpan.FromHours(4);
-        return HelpDesk.Core.Calendar.BusinessCalendar.WorkingTimeBetween(CreatedAt, _clock.GetUtcNow()) > limit;
-    }
+    // IHD-69 / SR-29: response targets for moving a New ticket to In Progress, in working time (SR-30).
+    private static readonly TimeSpan UrgentResponseLimit = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan NormalResponseLimit = TimeSpan.FromHours(4);
+
+    private TimeSpan ResponseLimit =>
+        Priority == TicketPriority.Urgent ? UrgentResponseLimit : NormalResponseLimit;
+
+    // IHD-69 / SR-29, SR-32: a New ticket is overdue when more working time than its response
+    // limit has passed since it was created. Reaching the limit exactly is not overdue.
+    public bool IsOverdue() =>
+        Status == TicketStatus.New
+        && BusinessCalendar.WorkingTimeBetween(CreatedAt, _clock.GetUtcNow()) > ResponseLimit;
 
     // IHD-56: the clock used to time each status change (SR-32: adjustable in tests).
     private readonly TimeProvider _clock = TimeProvider.System;
