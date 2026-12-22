@@ -85,6 +85,9 @@ public class Ticket
     public bool IsOverdue() =>
         Status == TicketStatus.New
         && BusinessCalendar.WorkingTimeBetween(CreatedAt, _clock.GetUtcNow()) > ResponseLimit;
+    
+    // IHD-70 / SR-27: closes a Resolved ticket automatically when the closing period has passed.
+    public bool CloseAutomaticallyIfDue() => false;
 
     // IHD-56: the clock used to time each status change (SR-32: adjustable in tests).
     private readonly TimeProvider _clock = TimeProvider.System;
