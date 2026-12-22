@@ -86,22 +86,24 @@ public class Ticket
         Status == TicketStatus.New
         && BusinessCalendar.WorkingTimeBetween(CreatedAt, _clock.GetUtcNow()) > ResponseLimit;
     
-        // IHD-70 / SR-27: when the ticket last moved to Resolved; the automatic closing period starts here.
+            // IHD-70 / SR-27: when the ticket last moved to Resolved; the automatic closing period starts here.
+    // A "Not tested yet" answer does not change it.
     public DateTimeOffset? ResolvedAt { get; private set; }
 
     // IHD-70 / SR-27: default automatic closing period (2 business days, SR-30).
     private const int AutoCloseBusinessDays = 2;
 
+    // IHD-70 / SR-27, SR-32: the ticket is due when the adjustable clock reaches
+    // 2 business days after it was resolved, at the same time of day.
+    private bool IsAutoCloseDue() =>
+        Status == TicketStatus.Resolved
+        && ResolvedAt is { } resolvedAt
+        && _clock.GetUtcNow() >= BusinessCalendar.AddBusinessDays(resolvedAt, AutoCloseBusinessDays);
+
     // IHD-70 / SR-27: closes a Resolved ticket automatically when the closing period has passed.
     public bool CloseAutomaticallyIfDue()
     {
-        if (Status != TicketStatus.Resolved || ResolvedAt is null)
-        {
-            return false;
-        }
-
-        var closesAt = BusinessCalendar.AddBusinessDays(ResolvedAt.Value, AutoCloseBusinessDays);
-        if (_clock.GetUtcNow() < closesAt)
+        if (!IsAutoCloseDue())
         {
             return false;
         }
@@ -126,10 +128,7 @@ public class Ticket
         EnsureNotClosed();
         EnsureCanChangeStatusTo(newStatus);
 
-         if (newStatus == TicketStatus.Resolved)
-        {
-            ResolvedAt = _clock.GetUtcNow();
-        }
+        RememberWhenResolved(newStatus);
         Status = newStatus;
     }
 
@@ -213,7 +212,8 @@ public class Ticket
                 Close();
                 break;
             case RequesterAnswer.NotTestedYet:
-                // The ticket stays Resolved; automatic closing comes in Sprint 3 (SR-27).
+                               
+                // SR-27: the ticket stays Resolved; the automatic closing period is not restarted (IHD-70).
                 break;
             case RequesterAnswer.NotSolved:
                 // SR-25, SR-26: back to In Progress; escalated to the IT Manager after the limit.
@@ -257,11 +257,17 @@ public class Ticket
     private void MoveTo(TicketStatus newStatus, UserRole role)
     {
         _history.Add(new StatusChange(Status, newStatus, role, _clock.GetUtcNow()));
+        RememberWhenResolved(newStatus);
+        Status = newStatus;
+    }
+
+    // IHD-70 / SR-27: the closing period starts each time the ticket moves to Resolved.
+    private void RememberWhenResolved(TicketStatus newStatus)
+    {
         if (newStatus == TicketStatus.Resolved)
         {
             ResolvedAt = _clock.GetUtcNow();
         }
-        Status = newStatus;
     }
 
     private void Reopen()
