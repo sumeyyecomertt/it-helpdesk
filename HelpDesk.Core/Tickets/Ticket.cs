@@ -1,4 +1,4 @@
-namespace HelpDesk.Core.Tickets;
+﻿namespace HelpDesk.Core.Tickets;
 
 using HelpDesk.Core.Users;
 
@@ -71,6 +71,11 @@ public class Ticket
     private readonly List<StatusChange> _history = new();
 
     public IReadOnlyList<StatusChange> History => _history;
+    
+    public bool IsOverdue()
+    {
+        throw new NotImplementedException();
+    }
 
     // IHD-56: the clock used to time each status change (SR-32: adjustable in tests).
     private readonly TimeProvider _clock = TimeProvider.System;
