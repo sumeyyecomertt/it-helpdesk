@@ -1,6 +1,7 @@
 ﻿namespace HelpDesk.Core.Tickets;
 
 using HelpDesk.Core.Calendar;
+using HelpDesk.Core.Notifications;
 using HelpDesk.Core.Users;
 
 public class Ticket
@@ -136,7 +137,8 @@ public class Ticket
     // only the IT staff member holding the ticket may move it to In Progress, On Hold,
     // or Resolved, and the IT Manager may also move an In Progress ticket to Resolved.
     // IHD-56 / SR-31: a successful change is stored in the history.
-    public void ChangeStatus(TicketStatus newStatus, string? user, UserRole role)
+    // IHD-71 / SR-22: moving to Resolved sends an SMS to the requester through the given service.
+    public void ChangeStatus(TicketStatus newStatus, string? user, UserRole role, ISmsService? sms = null)
     {
         EnsureNotClosed();
         EnsureCanChangeStatusTo(newStatus);
