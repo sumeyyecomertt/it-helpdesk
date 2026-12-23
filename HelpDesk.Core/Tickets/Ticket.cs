@@ -149,11 +149,7 @@ public class Ticket
         }
 
         MoveTo(newStatus, role);
-
-        if (newStatus == TicketStatus.Resolved && sms is not null && Requester is not null)
-        {
-            sms.Send(Requester, $"Your help desk ticket \"{WhatHappened}\" has been resolved. Please confirm whether the problem is solved.");
-        }
+        NotifyRequesterIfResolved(newStatus, sms);
     }
 
     // IHD-26: assigning needs a technician; the ticket stays New until the technician starts work.
@@ -267,6 +263,21 @@ public class Ticket
         RememberWhenResolved(newStatus);
         Status = newStatus;
     }
+
+    // IHD-71 / SR-22: runs only after a successful change, so a rejected change sends no SMS.
+    // A ticket without a requester has nobody to notify.
+    private void NotifyRequesterIfResolved(TicketStatus newStatus, ISmsService? sms)
+    {
+        if (newStatus != TicketStatus.Resolved || sms is null || Requester is null)
+        {
+            return;
+        }
+
+        sms.Send(Requester, ResolvedSmsText());
+    }
+
+    private string ResolvedSmsText() =>
+        $"Your help desk ticket \"{WhatHappened}\" has been resolved. Please confirm whether the problem is solved.";
 
     // IHD-70 / SR-27: the closing period starts each time the ticket moves to Resolved.
     private void RememberWhenResolved(TicketStatus newStatus)
