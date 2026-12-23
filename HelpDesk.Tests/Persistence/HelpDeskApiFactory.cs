@@ -22,6 +22,7 @@ public sealed class HelpDeskApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Database:Seed", "false");
+        builder.UseSetting("Auth:CompanyDomain", TestUsers.Domain);
 
         builder.ConfigureTestServices(services =>
         {

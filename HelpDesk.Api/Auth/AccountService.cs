@@ -57,4 +57,35 @@ public sealed class AccountService
         _db.SaveChanges();
         return account;
     }
+
+    // SR-01: returns the account when the email and password match, otherwise null.
+    // The same answer is given for an unknown email and a wrong password.
+    public UserAccount? FindByLogin(string? email, string? password)
+    {
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
+        {
+            return null;
+        }
+
+        var normalized = CompanyEmail.Normalize(email);
+        var account = _db.Users.SingleOrDefault(u => u.Email == normalized);
+        if (account is null)
+        {
+            return null;
+        }
+
+        var result = _hasher.VerifyHashedPassword(account, account.PasswordHash, password);
+        if (result == PasswordVerificationResult.Failed)
+        {
+            return null;
+        }
+
+        if (result == PasswordVerificationResult.SuccessRehashNeeded)
+        {
+            account.PasswordHash = _hasher.HashPassword(account, password);
+            _db.SaveChanges();
+        }
+
+        return account;
+    }
 }

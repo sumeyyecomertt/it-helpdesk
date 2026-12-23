@@ -18,6 +18,10 @@ Run from the repository root, with the API started by Docker on a fresh database
   docker compose up --build -d
   powershell -ExecutionPolicy Bypass -File scripts/nfr/nfr-02-response-time.ps1
 
+Since IHD-72 the ticket endpoints need a login: the script logs in as the seeded synthetic
+requester (creates tickets) and IT staff member (takes them). The demo password is the
+synthetic Seed:DemoPassword from appsettings.json, not a real password.
+
 Works with Windows PowerShell 5.1 and PowerShell 7.
 #>
 param(
@@ -27,18 +31,31 @@ param(
     [int]$Pairs = 100,              # 100 creates + 100 status changes = 200 requests
     [int]$ThresholdMs = 500,
     [double]$RequiredShare = 0.95,
-    [string]$CsvPath = "docs/nfr/nfr-02-raw-results.csv"
+    [string]$CsvPath = "docs/nfr/nfr-02-raw-results.csv",
+    [string]$RequesterEmail = "requester@logistics.example",
+    [string]$StaffEmail = "staff1@logistics.example",
+    [string]$DemoPassword = "Demo-Pass-2026"
 )
 
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Net.Http
 
-$client = New-Object System.Net.Http.HttpClient
-$client.BaseAddress = New-Object System.Uri($BaseUrl)
-$client.Timeout = [TimeSpan]::FromSeconds(30)
+# One client per user, so each keeps its own login cookie.
+function New-Client {
+    $handler = New-Object System.Net.Http.HttpClientHandler
+    $handler.UseCookies = $true
+    $handler.CookieContainer = New-Object System.Net.CookieContainer
+    $c = New-Object System.Net.Http.HttpClient($handler)
+    $c.BaseAddress = New-Object System.Uri($BaseUrl)
+    $c.Timeout = [TimeSpan]::FromSeconds(30)
+    $c
+}
+
+$client = New-Client          # requester: health check and ticket creation
+$staffClient = New-Client     # IT staff: status changes
 
 function Send-Json {
-    param([string]$Method, [string]$Path, [string]$Body)
+    param([string]$Method, [string]$Path, [string]$Body, $Client = $client)
 
     $request = New-Object System.Net.Http.HttpRequestMessage((New-Object System.Net.Http.HttpMethod($Method)), $Path)
     if ($Body) {
@@ -46,7 +63,7 @@ function Send-Json {
     }
 
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
-    $response = $client.SendAsync($request).GetAwaiter().GetResult()
+    $response = $Client.SendAsync($request).GetAwaiter().GetResult()
     $text = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
     $watch.Stop()
 
@@ -58,7 +75,7 @@ function Send-Json {
 }
 
 function New-Ticket([int]$n) {
-    $body = '{"whatHappened":"Synthetic NFR-02 ticket ' + $n + '","where":"Warehouse 1","requester":"nfr-test"}'
+    $body = '{"whatHappened":"Synthetic NFR-02 ticket ' + $n + '","where":"Warehouse 1"}'
     $result = Send-Json "POST" "/tickets" $body
     if ($result.Status -ne 201) { throw "Create failed with HTTP $($result.Status): $($result.Body)" }
     $id = ($result.Body | ConvertFrom-Json).id
@@ -66,8 +83,8 @@ function New-Ticket([int]$n) {
 }
 
 function Start-Work([int]$id) {
-    $body = '{"status":"InProgress","technician":"Selin"}'
-    $result = Send-Json "PATCH" "/tickets/$id/status" $body
+    $body = '{"status":"InProgress"}'
+    $result = Send-Json "PATCH" "/tickets/$id/status" $body $staffClient
     if ($result.Status -ne 200) { throw "Status change failed for ticket ${id} with HTTP $($result.Status): $($result.Body)" }
     $result
 }
@@ -76,6 +93,15 @@ function Start-Work([int]$id) {
 $health = Send-Json "GET" "/health" $null
 if ($health.Status -ne 200) { throw "API not healthy at $BaseUrl (HTTP $($health.Status)). Start it with 'docker compose up --build -d'." }
 Write-Host "API is healthy at $BaseUrl"
+
+# Log in (not measured)
+function Connect-User([string]$Email, $Client) {
+    $login = Send-Json "POST" "/auth/login" ('{"email":"' + $Email + '","password":"' + $DemoPassword + '"}') $Client
+    if ($login.Status -ne 200) { throw "Login failed for $Email (HTTP $($login.Status)). Start the API on a fresh database: 'docker compose down -v'." }
+}
+Connect-User $RequesterEmail $client
+Connect-User $StaffEmail $staffClient
+Write-Host "Logged in as the synthetic requester and IT staff member"
 
 # 2. Setup: fill the database to $TotalTickets (not measured)
 $toCreate = $TotalTickets - $ExistingTickets - (2 * $Pairs) - 5
@@ -136,3 +162,4 @@ Write-Host ("Threshold met          : {0}" -f $(if ($met) { "YES" } else { "NO" 
 Write-Host "Raw results            : $CsvPath"
 
 $client.Dispose()
+$staffClient.Dispose()

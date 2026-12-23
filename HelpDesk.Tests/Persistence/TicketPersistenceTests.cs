@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using HelpDesk.Api.Tickets;
 using HelpDesk.Core.Tickets;
+using HelpDesk.Core.Users;
 
 namespace HelpDesk.Tests.Persistence;
 
@@ -16,20 +17,16 @@ public class TicketPersistenceTests : IClassFixture<HelpDeskApiFactory>
     };
 
     private readonly HelpDeskApiFactory _factory;
-    private readonly HttpClient _client;
 
-    public TicketPersistenceTests(HelpDeskApiFactory factory)
-    {
-        _factory = factory;
-        _client = factory.CreateClient();
-    }
+    public TicketPersistenceTests(HelpDeskApiFactory factory) => _factory = factory;
 
     [Fact]
     public async Task CreatedTicket_IsSavedAndReadBack()
     {
-        var created = await CreateTicket("Barcode scanner does not turn on", "Warehouse 2");
+        var requester = await _factory.LoginAsync("Derya", UserRole.Requester);
+        var created = await CreateTicket(requester, "Barcode scanner does not turn on", "Warehouse 2");
 
-        var response = await _client.GetAsync($"/tickets/{created.Id}");
+        var response = await requester.GetAsync($"/tickets/{created.Id}");
         var readBack = await response.Content.ReadFromJsonAsync<TicketResponse>(Json);
         var stored = _factory.ReadStoredTicket(created.Id);
 
@@ -46,26 +43,29 @@ public class TicketPersistenceTests : IClassFixture<HelpDeskApiFactory>
     [Fact]
     public async Task StatusChange_IsPersisted()
     {
-        var created = await CreateTicket("Printer not working", "Head office, room 101");
+        var requester = await _factory.LoginAsync("Derya", UserRole.Requester);
+        var selin = await _factory.LoginAsync("Selin", UserRole.Technician);
+        var created = await CreateTicket(requester, "Printer not working", "Head office, room 101");
 
-        var response = await _client.PatchAsJsonAsync(
+        var response = await selin.PatchAsJsonAsync(
             $"/tickets/{created.Id}/status",
-            new { status = "InProgress", technician = "Selin" },
+            new { status = "InProgress" },
             Json);
         var stored = _factory.ReadStoredTicket(created.Id);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(TicketStatus.InProgress, stored!.Status);
-        Assert.Equal("Selin", stored.AssignedTechnician);
+        Assert.Equal(TestUsers.EmailOf("Selin"), stored.AssignedTechnician);
     }
 
     [Fact]
     public async Task RejectedChange_LeavesStoredTicketUnchanged()
     {
-        var created = await CreateTicket("No network connection", "Warehouse 1");
+        var requester = await _factory.LoginAsync("Derya", UserRole.Requester);
+        var created = await CreateTicket(requester, "No network connection", "Warehouse 1");
 
         // A New ticket cannot be closed directly (only a Resolved ticket can be closed).
-        var response = await _client.PatchAsJsonAsync(
+        var response = await requester.PatchAsJsonAsync(
             $"/tickets/{created.Id}/status",
             new { status = "Closed" },
             Json);
@@ -76,9 +76,9 @@ public class TicketPersistenceTests : IClassFixture<HelpDeskApiFactory>
         Assert.Null(stored.AssignedTechnician);
     }
 
-    private async Task<TicketResponse> CreateTicket(string whatHappened, string where)
+    private static async Task<TicketResponse> CreateTicket(HttpClient requester, string whatHappened, string where)
     {
-        var response = await _client.PostAsJsonAsync("/tickets", new { whatHappened, where }, Json);
+        var response = await requester.PostAsJsonAsync("/tickets", new { whatHappened, where }, Json);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<TicketResponse>(Json))!;
     }

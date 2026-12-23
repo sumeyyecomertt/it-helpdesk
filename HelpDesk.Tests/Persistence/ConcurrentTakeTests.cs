@@ -21,24 +21,21 @@ public class ConcurrentTakeTests : IClassFixture<HelpDeskApiFactory>
     };
 
     private readonly HelpDeskApiFactory _factory;
-    private readonly HttpClient _client;
 
-    public ConcurrentTakeTests(HelpDeskApiFactory factory)
-    {
-        _factory = factory;
-        _client = factory.CreateClient();
-    }
+    public ConcurrentTakeTests(HelpDeskApiFactory factory) => _factory = factory;
 
     [Fact]
     public async Task TwoStaffTakeSameTicketAtSameTime_OneSucceedsAndOneGetsConflict()
     {
         var created = await CreateTicket("Printer not working", "Head office, room 101");
+        var selin = await _factory.LoginAsync("Selin", UserRole.Technician);
+        var okan = await _factory.LoginAsync("Okan", UserRole.Technician);
 
         // Both requests read the ticket before either of them saves it.
         _factory.SaveGate.HoldUntil(2);
         var responses = await Task.WhenAll(
-            _client.PostAsJsonAsync($"/tickets/{created.Id}/take", new { staffMember = "Selin", role = "Technician" }, Json),
-            _client.PostAsJsonAsync($"/tickets/{created.Id}/take", new { staffMember = "Okan", role = "Technician" }, Json));
+            selin.PostAsync($"/tickets/{created.Id}/take", null),
+            okan.PostAsync($"/tickets/{created.Id}/take", null));
         _factory.SaveGate.Open();
 
         Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
@@ -76,7 +73,8 @@ public class ConcurrentTakeTests : IClassFixture<HelpDeskApiFactory>
 
     private async Task<TicketResponse> CreateTicket(string whatHappened, string where)
     {
-        var response = await _client.PostAsJsonAsync("/tickets", new { whatHappened, where }, Json);
+        var requester = await _factory.LoginAsync("Gamze", UserRole.Requester);
+        var response = await requester.PostAsJsonAsync("/tickets", new { whatHappened, where }, Json);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<TicketResponse>(Json))!;
     }
