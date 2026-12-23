@@ -1,3 +1,4 @@
+using HelpDesk.Api.Auth;
 using HelpDesk.Core.Tickets;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,6 +18,9 @@ public sealed class HelpDeskDbContext : DbContext
     }
 
     public DbSet<Ticket> Tickets => Set<Ticket>();
+
+    // IHD-72: user accounts for login (SR-01 – SR-03, NFR-03).
+    public DbSet<UserAccount> Users => Set<UserAccount>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -43,6 +47,16 @@ public sealed class HelpDeskDbContext : DbContext
         // IHD-52 / SR-14: concurrency token. A save only updates the row if Version is
         // still the value that was read, so a second simultaneous change updates nothing.
                 ticket.Property<int>(VersionProperty).IsConcurrencyToken();
+
+        // IHD-72: one account per email; only the password hash is stored (NFR-03).
+        var user = modelBuilder.Entity<UserAccount>();
+        user.ToTable("Users");
+        user.HasKey(u => u.Id);
+        user.Property(u => u.Email).IsRequired();
+        user.HasIndex(u => u.Email).IsUnique();
+        user.Property(u => u.DisplayName).IsRequired();
+        user.Property(u => u.Role).HasConversion<string>().IsRequired();
+        user.Property(u => u.PasswordHash).IsRequired();
     }
 
     

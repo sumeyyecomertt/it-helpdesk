@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using HelpDesk.Api.Auth;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Logging;
 using HelpDesk.Api.Tickets;
@@ -6,6 +7,7 @@ using HelpDesk.Core.Notifications;
 using HelpDesk.Core.Tickets;
 using HelpDesk.Core.Users;
 using Microsoft.AspNetCore.Http.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,6 +39,10 @@ if (!Path.IsPathRooted(sqlite.DataSource))
 }
 builder.Services.AddDbContext<HelpDeskDbContext>(options => options.UseSqlite(sqlite.ToString()));
 builder.Services.AddScoped<TicketStore>();
+
+// IHD-72: user accounts; passwords are stored as salted hashes (NFR-03).
+builder.Services.AddSingleton<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
+builder.Services.AddScoped<AccountService>();
 
 var app = builder.Build();
 
