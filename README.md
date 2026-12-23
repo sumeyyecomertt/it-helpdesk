@@ -111,6 +111,16 @@ On Windows PowerShell use `Invoke-RestMethod http://localhost:8080/health` inste
 
 **Logs:** rejected changes (status change, take, answer, reassign) are logged as warnings with the action, the ticket number and the current status only. Failed health checks and database start-up errors are logged as errors. Names, ticket text and passwords are not written to the log.
 
+## Simulated SMS
+
+When a ticket moves to Resolved, the requester gets an SMS notification (SR-22, IHD-71). **No real SMS is sent**: the project uses a simulated SMS service.
+
+- **Interface:** `ISmsService` in `HelpDesk.Core/Notifications`. `Ticket.ChangeStatus` calls it only after a successful move to Resolved, so a rejected change sends nothing. A ticket without a requester sends nothing.
+- **Fake service:** `SimulatedSmsService` stores each message (recipient and text) in memory. The API registers it as a singleton, so the messages are kept until the API stops and are lost on restart.
+- **See the messages:** `GET /notifications/sms` lists all stored messages; `GET /notifications/sms?recipient=<user>` lists one requester's messages. Use Swagger at `/swagger` during the demo.
+- **Tests:** `HelpDesk.Tests/Tickets/TicketResolvedSmsTests.cs` (unit tests with a new `SimulatedSmsService`) and two API tests in `TicketEndpointsTests`.
+- **Real SMS later:** a real provider would be a new class that implements `ISmsService`, registered in `Program.cs` instead of `SimulatedSmsService`. The ticket rules do not change.
+
 ## Code coverage
 
 CI measures **line coverage of `HelpDesk.Core`** on every run (IHD-60).

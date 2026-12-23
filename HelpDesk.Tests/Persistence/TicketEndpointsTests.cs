@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HelpDesk.Api.Tickets;
+using HelpDesk.Core.Notifications;
 using HelpDesk.Core.Tickets;
 
 namespace HelpDesk.Tests.Persistence;
@@ -223,6 +224,39 @@ public class TicketEndpointsTests : IClassFixture<HelpDeskApiFactory>
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(TicketStatus.InProgress, stored!.Status);
+    }
+
+    // IHD-71 / SR-22: resolving a ticket through the API creates one simulated SMS for the requester.
+    [Fact]
+    public async Task PatchStatus_ToResolved_CreatesOneSimulatedSmsForRequester()
+    {
+        await CreateResolvedTicket("Esra", "Volkan");
+
+        var messages = await SmsFor("Esra");
+
+        var message = Assert.Single(messages);
+        Assert.Equal("Esra", message.Recipient);
+    }
+
+    // IHD-71 / SR-22: a rejected move to Resolved creates no SMS.
+    [Fact]
+    public async Task PatchStatus_RejectedMoveToResolved_CreatesNoSimulatedSms()
+    {
+        var ticket = await CreateTicket("Monitor flickers", "Room 204", "Oya");
+
+        var response = await _client.PatchAsJsonAsync(
+            $"/tickets/{ticket.Id}/status",
+            new { status = "Resolved", technician = "Volkan", role = "Technician" }, Json);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(await SmsFor("Oya"));
+    }
+
+    private async Task<List<SmsMessage>> SmsFor(string recipient)
+    {
+        var response = await _client.GetAsync($"/notifications/sms?recipient={recipient}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<List<SmsMessage>>(Json))!;
     }
 
     private async Task<TicketResponse> CreateTicket(string whatHappened, string where, string requester)
