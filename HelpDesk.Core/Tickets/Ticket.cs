@@ -149,6 +149,11 @@ public class Ticket
         }
 
         MoveTo(newStatus, role);
+
+        if (newStatus == TicketStatus.Resolved && sms is not null && Requester is not null)
+        {
+            sms.Send(Requester, $"Your help desk ticket \"{WhatHappened}\" has been resolved. Please confirm whether the problem is solved.");
+        }
     }
 
     // IHD-26: assigning needs a technician; the ticket stays New until the technician starts work.

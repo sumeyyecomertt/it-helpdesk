@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Logging;
 using HelpDesk.Api.Tickets;
+using HelpDesk.Core.Notifications;
 using HelpDesk.Core.Tickets;
 using HelpDesk.Core.Users;
 using Microsoft.AspNetCore.Http.Json;
@@ -20,6 +21,10 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 builder.Services.AddSingleton(TimeProvider.System);
+
+// IHD-71 / SR-22: simulated SMS service; it stores the messages and sends nothing (see README).
+builder.Services.AddSingleton<SimulatedSmsService>();
+builder.Services.AddSingleton<ISmsService>(services => services.GetRequiredService<SimulatedSmsService>());
 
 // IHD-50: tickets are stored in SQLite (see README, "Database").
 // A relative file name is placed in the project folder (content root),
@@ -116,7 +121,7 @@ app.MapGet("/tickets/{id:int}", (int id, TicketStore store) =>
 .WithOpenApi();
 
 // IHD-91 / IHD-92: enforces SR-18/SR-19 transitions, SR-21 holder/manager permissions, and SR-31 history.
-app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest request, TicketStore store, ILogger<Program> logger) =>
+app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest request, TicketStore store, ISmsService sms, ILogger<Program> logger) =>
 {
     var ticket = store.Find(id);
     if (ticket is null)
@@ -174,7 +179,7 @@ app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest requ
                         $"Current status: {Ticket.FormatStatus(ticket.Status)}. Role is required to move a ticket to {Ticket.FormatStatus(request.Status)}.");
                 }
 
-                ticket.ChangeStatus(request.Status, request.Technician, request.Role.Value);
+                ticket.ChangeStatus(request.Status, request.Technician, request.Role.Value, sms);
                 break;
 
             case TicketStatus.Closed:
@@ -319,6 +324,18 @@ app.MapPost("/tickets/{id:int}/reassign", (int id, ReassignTicketRequest request
     }
 })
 .WithName("ReassignTicket")
+.WithOpenApi();
+
+// IHD-71 / SR-22: shows the messages stored by the simulated SMS service, optionally for one recipient.
+app.MapGet("/notifications/sms", (string? recipient, SimulatedSmsService sms) =>
+{
+    var messages = string.IsNullOrWhiteSpace(recipient)
+        ? sms.Messages
+        : sms.Messages.Where(m => m.Recipient == recipient).ToList();
+
+    return Results.Ok(messages);
+})
+.WithName("ListSimulatedSms")
 .WithOpenApi();
 
 app.Run();
