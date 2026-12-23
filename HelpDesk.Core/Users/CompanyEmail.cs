@@ -5,9 +5,21 @@ public static class CompanyEmail
 {
     public static bool BelongsToCompany(string? email, string companyDomain)
     {
-        // IHD-72 Red: not implemented yet.
-        return false;
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(companyDomain))
+        {
+            return false;
+        }
+
+        var address = Normalize(email);
+        var at = address.IndexOf('@');
+        if (at <= 0 || at != address.LastIndexOf('@') || address.Any(char.IsWhiteSpace))
+        {
+            return false;
+        }
+
+        var domain = address[(at + 1)..];
+        return domain == Normalize(companyDomain).TrimStart('@');
     }
 
-    public static string Normalize(string email) => email;
+    public static string Normalize(string email) => email.Trim().ToLowerInvariant();
 }

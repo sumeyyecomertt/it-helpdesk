@@ -7,6 +7,8 @@ namespace HelpDesk.Api.Auth;
 // IHD-72: creates user accounts and checks passwords at login.
 public sealed class AccountService
 {
+    public const int MinimumPasswordLength = 8;
+
     private readonly HelpDeskDbContext _db;
     private readonly IPasswordHasher<UserAccount> _hasher;
 
@@ -24,9 +26,35 @@ public sealed class AccountService
         Create(email, password, displayName, UserRole.Requester);
 
     // SR-03: IT staff and IT Manager accounts are created by the seed, not by registration.
+    // NFR-03: only the salted hash of the password is stored.
     public UserAccount Create(string? email, string? password, string? displayName, UserRole role)
     {
-        // IHD-72 Red: not implemented yet.
-        throw new NotImplementedException();
+        if (!CompanyEmail.BelongsToCompany(email, CompanyDomain))
+        {
+            throw new ArgumentException($"Only email addresses of the company domain ({CompanyDomain}) can register.");
+        }
+
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            throw new ArgumentException("A name is required.");
+        }
+
+        if (password is null || password.Length < MinimumPasswordLength)
+        {
+            throw new ArgumentException($"The password must have at least {MinimumPasswordLength} characters.");
+        }
+
+        var normalized = CompanyEmail.Normalize(email!);
+        if (_db.Users.Any(u => u.Email == normalized))
+        {
+            throw new InvalidOperationException("An account with this email address already exists.");
+        }
+
+        var account = new UserAccount { Email = normalized, DisplayName = displayName.Trim(), Role = role };
+        account.PasswordHash = _hasher.HashPassword(account, password);
+
+        _db.Users.Add(account);
+        _db.SaveChanges();
+        return account;
     }
 }
