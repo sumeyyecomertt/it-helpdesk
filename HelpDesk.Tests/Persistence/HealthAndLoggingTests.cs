@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using HelpDesk.Api.Data;
+using HelpDesk.Core.Users;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -45,13 +46,12 @@ public class HealthAndLoggingTests : IClassFixture<HelpDeskApiFactory>
     {
         var logs = new ListLoggerProvider();
         using var factory = _factory.WithWebHostBuilder(b => b.ConfigureLogging(l => l.AddProvider(logs)));
-        var client = factory.CreateClient();
+        var client = await factory.LoginAsync("Ayse Demir", UserRole.Requester);
 
         var created = await client.PostAsJsonAsync("/tickets", new
         {
             whatHappened = "Printer not working",
-            where = "Head office, room 101",
-            requester = "Ayse Demir"
+            where = "Head office, room 101"
         });
         var id = (await created.Content.ReadFromJsonAsync<CreatedTicket>())!.Id;
 
@@ -62,6 +62,8 @@ public class HealthAndLoggingTests : IClassFixture<HelpDeskApiFactory>
         var warning = Assert.Single(logs.Messages, m => m.StartsWith("Warning") && m.Contains($"ticket {id};"));
         Assert.Contains("Rejected status change to Closed", warning);
         Assert.DoesNotContain("Ayse Demir", string.Join("\n", logs.Messages));
+        Assert.DoesNotContain(TestUsers.EmailOf("Ayse Demir"), string.Join("\n", logs.Messages));
+        Assert.DoesNotContain(TestUsers.Password, string.Join("\n", logs.Messages));
         Assert.DoesNotContain("Printer not working", string.Join("\n", logs.Messages));
     }
 

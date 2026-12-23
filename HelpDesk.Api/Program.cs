@@ -1,11 +1,15 @@
+using System.Security.Claims;
 using System.Text.Json.Serialization;
+using HelpDesk.Api.Auth;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Logging;
 using HelpDesk.Api.Tickets;
 using HelpDesk.Core.Notifications;
 using HelpDesk.Core.Tickets;
 using HelpDesk.Core.Users;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,6 +42,33 @@ if (!Path.IsPathRooted(sqlite.DataSource))
 builder.Services.AddDbContext<HelpDeskDbContext>(options => options.UseSqlite(sqlite.ToString()));
 builder.Services.AddScoped<TicketStore>();
 
+// IHD-72: user accounts; passwords are stored as salted hashes (NFR-03).
+builder.Services.AddSingleton<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
+builder.Services.AddScoped<AccountService>();
+
+// IHD-72 / SR-01: login with an HTTP-only cookie. The API answers 401 / 403 instead of redirecting.
+builder.Services
+    .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "helpdesk.auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.SlidingExpiration = true;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.Events.OnRedirectToLogin = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        };
+    });
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
 
 // IHD-50: create the database on start and add synthetic tickets when it is empty.
@@ -52,7 +83,11 @@ using (var scope = app.Services.CreateScope())
 
         if (app.Configuration.GetValue("Database:Seed", true))
         {
-            SeedData.Seed(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
+            SeedData.Seed(
+                db,
+                scope.ServiceProvider.GetRequiredService<TimeProvider>(),
+                scope.ServiceProvider.GetRequiredService<AccountService>(),
+                app.Configuration["Seed:DemoPassword"]);
         }
     }
     catch (Exception ex)
@@ -63,6 +98,11 @@ using (var scope = app.Services.CreateScope())
 
 app.UseSwagger();
 app.UseSwaggerUI();
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapAuthEndpoints();
 
 // IHD-59: OK only when the API and the database are reachable.
 app.MapGet("/health", async (HelpDeskDbContext db, ILogger<Program> logger) =>
@@ -88,15 +128,20 @@ app.MapGet("/health", async (HelpDeskDbContext db, ILogger<Program> logger) =>
 .WithName("Health")
 .WithOpenApi();
 
-app.MapPost("/tickets", (CreateTicketRequest request, TimeProvider clock, TicketStore store) =>
+// IHD-72: every ticket endpoint needs a logged-in user; the requester, holder and role come from the login.
+var tickets = app.MapGroup("/tickets").RequireAuthorization();
+
+// SR-05: the logged-in user is the requester of the new ticket.
+tickets.MapPost("", (CreateTicketRequest request, ClaimsPrincipal principal, TimeProvider clock, TicketStore store) =>
 {
+    var user = CurrentUser.From(principal);
     try
     {
         var ticket = new Ticket(
             clock,
             request.WhatHappened ?? string.Empty,
             request.Where ?? string.Empty,
-            request.Requester);
+            user.Email);
 
         var id = store.Add(ticket);
         return Results.Created($"/tickets/{id}", TicketResponse.From(id, ticket));
@@ -109,11 +154,13 @@ app.MapPost("/tickets", (CreateTicketRequest request, TimeProvider clock, Ticket
 .WithName("CreateTicket")
 .WithOpenApi();
 
-app.MapGet("/tickets/{id:int}", (int id, TicketStore store) =>
+// SR-10: a requester sees only their own tickets; IT staff and the IT Manager see every ticket.
+tickets.MapGet("/{id:int}", (int id, ClaimsPrincipal principal, TicketStore store) =>
 {
+    var user = CurrentUser.From(principal);
     var ticket = store.Find(id);
 
-    return ticket is null
+    return ticket is null || (user.Role == UserRole.Requester && ticket.Requester != user.Email)
         ? Results.NotFound(new { error = $"Ticket {id} was not found." })
         : Results.Ok(TicketResponse.From(id, ticket));
 })
@@ -121,8 +168,9 @@ app.MapGet("/tickets/{id:int}", (int id, TicketStore store) =>
 .WithOpenApi();
 
 // IHD-91 / IHD-92: enforces SR-18/SR-19 transitions, SR-21 holder/manager permissions, and SR-31 history.
-app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest request, TicketStore store, ISmsService sms, ILogger<Program> logger) =>
+tickets.MapPatch("/{id:int}/status", (int id, ChangeTicketStatusRequest request, ClaimsPrincipal principal, TicketStore store, ISmsService sms, ILogger<Program> logger) =>
 {
+    var user = CurrentUser.From(principal);
     var ticket = store.Find(id);
     if (ticket is null)
     {
@@ -134,35 +182,13 @@ app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest requ
         switch (request.Status)
         {
             case TicketStatus.InProgress:
-                if (request.Role is { } inProgressRole)
+                if (ticket.Status == TicketStatus.New && ticket.AssignedTechnician is null)
                 {
-                    if (ticket.Status == TicketStatus.New && ticket.AssignedTechnician is null)
-                    {
-                        ticket.Take(request.Technician ?? string.Empty, inProgressRole);
-                    }
-                    else
-                    {
-                        ticket.ChangeStatus(TicketStatus.InProgress, request.Technician, inProgressRole);
-                    }
-                }
-                else if (ticket.Status == TicketStatus.New)
-                {
-                    // Temporary Sprint 1 fallback for New -> InProgress until login exists (Sprint 3, IHD-72).
-                    if (ticket.AssignedTechnician is null && !string.IsNullOrWhiteSpace(request.Technician))
-                    {
-                        ticket.Assign(request.Technician);
-                    }
-
-                    ticket.StartWork(request.Technician);
-                }
-                else if (ticket.Status == TicketStatus.OnHold)
-                {
-                    throw new InvalidOperationException(
-                        "Current status: On Hold. Role is required to move a ticket to In Progress.");
+                    ticket.Take(user.Email, user.Role);
                 }
                 else
                 {
-                    ticket.StartWork(request.Technician);
+                    ticket.ChangeStatus(TicketStatus.InProgress, user.Email, user.Role);
                 }
                 break;
 
@@ -173,13 +199,7 @@ app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest requ
                     ticket.ChangeStatus(request.Status);
                 }
 
-                if (request.Role is null)
-                {
-                    throw new InvalidOperationException(
-                        $"Current status: {Ticket.FormatStatus(ticket.Status)}. Role is required to move a ticket to {Ticket.FormatStatus(request.Status)}.");
-                }
-
-                ticket.ChangeStatus(request.Status, request.Technician, request.Role.Value, sms);
+                ticket.ChangeStatus(request.Status, user.Email, user.Role, sms);
                 break;
 
             case TicketStatus.Closed:
@@ -204,9 +224,10 @@ app.MapPatch("/tickets/{id:int}/status", (int id, ChangeTicketStatusRequest requ
 .WithName("ChangeTicketStatus")
 .WithOpenApi();
 
-// IHD-52 / SR-13, SR-14: an IT staff member takes a ticket.
-app.MapPost("/tickets/{id:int}/take", (int id, TakeTicketRequest request, TicketStore store, ILogger<Program> logger) =>
+// IHD-52 / SR-13, SR-14: the logged-in IT staff member takes a ticket.
+tickets.MapPost("/{id:int}/take", (int id, ClaimsPrincipal principal, TicketStore store, ILogger<Program> logger) =>
 {
+    var user = CurrentUser.From(principal);
     var ticket = store.Find(id);
     if (ticket is null)
     {
@@ -221,7 +242,7 @@ app.MapPost("/tickets/{id:int}/take", (int id, TakeTicketRequest request, Ticket
 
     try
     {
-        ticket.Take(request.StaffMember ?? string.Empty, request.Role);
+        ticket.Take(user.Email, user.Role);
 
         store.Save();
         return Results.Ok(TicketResponse.From(id, ticket));
@@ -240,9 +261,10 @@ app.MapPost("/tickets/{id:int}/take", (int id, TakeTicketRequest request, Ticket
 .WithName("TakeTicket")
 .WithOpenApi();
 
-// IHD-58 / SR-23, SR-24, SR-28: the requester answers a Resolved ticket.
-app.MapPost("/tickets/{id:int}/answer", (int id, AnswerTicketRequest request, TicketStore store, ILogger<Program> logger) =>
+// IHD-58 / SR-23, SR-24, SR-28: the logged-in requester answers a Resolved ticket.
+tickets.MapPost("/{id:int}/answer", (int id, AnswerTicketRequest request, ClaimsPrincipal principal, TicketStore store, ILogger<Program> logger) =>
 {
+    var user = CurrentUser.From(principal);
     var ticket = store.Find(id);
     if (ticket is null)
     {
@@ -251,7 +273,7 @@ app.MapPost("/tickets/{id:int}/answer", (int id, AnswerTicketRequest request, Ti
 
     try
     {
-        ticket.Answer(request.Answer, request.User, request.Role);
+        ticket.Answer(request.Answer, user.Email, user.Role);
 
         store.Save();
         return Results.Ok(TicketResponse.From(id, ticket));
@@ -269,37 +291,37 @@ app.MapPost("/tickets/{id:int}/answer", (int id, AnswerTicketRequest request, Ti
 .WithName("AnswerTicket")
 .WithOpenApi();
 
-// IHD-58 / SR-09, SR-10: a requester sees only their own tickets.
-app.MapGet("/tickets/mine", (string? user, TicketStore store) =>
+// IHD-58 / SR-09, SR-10: the logged-in user sees the tickets they reported.
+tickets.MapGet("/mine", (ClaimsPrincipal principal, TicketStore store) =>
 {
-    if (string.IsNullOrWhiteSpace(user))
-    {
-        return Results.BadRequest(new { error = "A user is required." });
-    }
-
-    var tickets = store.ListByRequester(user).Select(t => TicketResponse.From(t.Id, t.Ticket));
-    return Results.Ok(tickets);
+    var user = CurrentUser.From(principal);
+    var mine = store.ListByRequester(user.Email).Select(t => TicketResponse.From(t.Id, t.Ticket));
+    return Results.Ok(mine);
 })
 .WithName("ListMyTickets")
 .WithOpenApi();
 
-// IHD-58 / SR-15: an IT staff member sees the tickets they hold.
-app.MapGet("/tickets/held", (string? user, UserRole? role, TicketStore store) =>
+// IHD-58 / SR-15: the logged-in IT staff member sees the tickets they hold.
+tickets.MapGet("/held", (ClaimsPrincipal principal, TicketStore store) =>
 {
-    if (role != UserRole.Technician || string.IsNullOrWhiteSpace(user))
+    var user = CurrentUser.From(principal);
+    if (user.Role != UserRole.Technician)
     {
-        return Results.BadRequest(new { error = "Only IT staff can list the tickets they hold (user and role=Technician are required)." });
+        return Results.Json(
+            new { error = "Only IT staff can list the tickets they hold." },
+            statusCode: StatusCodes.Status403Forbidden);
     }
 
-    var tickets = store.ListByHolder(user).Select(t => TicketResponse.From(t.Id, t.Ticket));
-    return Results.Ok(tickets);
+    var held = store.ListByHolder(user.Email).Select(t => TicketResponse.From(t.Id, t.Ticket));
+    return Results.Ok(held);
 })
 .WithName("ListHeldTickets")
 .WithOpenApi();
 
-// IHD-58 / SR-16: the IT Manager assigns or reassigns a ticket to an IT staff member.
-app.MapPost("/tickets/{id:int}/reassign", (int id, ReassignTicketRequest request, TicketStore store, ILogger<Program> logger) =>
+// IHD-58 / SR-16: the logged-in IT Manager assigns or reassigns a ticket to an IT staff member.
+tickets.MapPost("/{id:int}/reassign", (int id, ReassignTicketRequest request, ClaimsPrincipal principal, TicketStore store, ILogger<Program> logger) =>
 {
+    var user = CurrentUser.From(principal);
     var ticket = store.Find(id);
     if (ticket is null)
     {
@@ -308,7 +330,7 @@ app.MapPost("/tickets/{id:int}/reassign", (int id, ReassignTicketRequest request
 
     try
     {
-        ticket.Reassign(request.NewHolder, request.Role);
+        ticket.Reassign(request.NewHolder, user.Role);
 
         store.Save();
         return Results.Ok(TicketResponse.From(id, ticket));
@@ -326,15 +348,20 @@ app.MapPost("/tickets/{id:int}/reassign", (int id, ReassignTicketRequest request
 .WithName("ReassignTicket")
 .WithOpenApi();
 
-// IHD-71 / SR-22: shows the messages stored by the simulated SMS service, optionally for one recipient.
-app.MapGet("/notifications/sms", (string? recipient, SimulatedSmsService sms) =>
+// IHD-71 / SR-22: shows the messages stored by the simulated SMS service.
+// A requester sees only their own messages; IT staff and the IT Manager can filter by recipient.
+app.MapGet("/notifications/sms", (string? recipient, ClaimsPrincipal principal, SimulatedSmsService sms) =>
 {
-    var messages = string.IsNullOrWhiteSpace(recipient)
+    var user = CurrentUser.From(principal);
+    var filter = user.Role == UserRole.Requester ? user.Email : recipient;
+
+    var messages = string.IsNullOrWhiteSpace(filter)
         ? sms.Messages
-        : sms.Messages.Where(m => m.Recipient == recipient).ToList();
+        : sms.Messages.Where(m => m.Recipient == filter).ToList();
 
     return Results.Ok(messages);
 })
+.RequireAuthorization()
 .WithName("ListSimulatedSms")
 .WithOpenApi();
 

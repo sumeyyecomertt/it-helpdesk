@@ -89,6 +89,36 @@ Database files are ignored by Git (`.gitignore`), so local data is never committ
 
 **Tests:** the integration tests in `HelpDesk.Tests/Persistence` start the API with a new, empty SQLite file in the temp folder for each test class and delete it afterwards, so they never touch `helpdesk.db`.
 
+## Login and roles
+
+Users log in with their company email address and password (SR-01, IHD-72). The login is kept in an HTTP-only cookie (`helpdesk.auth`); every ticket endpoint needs a logged-in user, and the requester, the IT staff member and the role are taken from the login, never from the request.
+
+| Endpoint | What it does |
+| --- | --- |
+| `POST /auth/register` | `{ "email", "password", "displayName" }`. Creates a **Requester**. Only emails of the company domain (`Auth:CompanyDomain` in `appsettings.json`, default `logistics.example`) are accepted (SR-02); the password needs at least 8 characters. |
+| `POST /auth/login` | `{ "email", "password" }`. Sets the login cookie and returns the user and role. A wrong email or password returns `401`. |
+| `POST /auth/logout` | Ends the login. |
+| `GET /auth/me` | The logged-in user: email, name and role. |
+
+- **Roles (SR-03):** `Requester`, `Technician` (IT staff) and `ITManager`. Registration always creates a Requester; IT staff and IT Manager accounts are created by the seed data.
+- **Passwords (NFR-03):** only a salted hash made by the ASP.NET Core password hasher (`PasswordHasher`) is stored in the `Users` table; the plain password is never stored or logged. `PasswordStorageTests` checks every stored user record.
+- **Identity on tickets:** the user's email is stored as the ticket's requester and holder, because it is unique.
+- **Without login** the ticket endpoints return `401`; a user without the right role gets `403` or `400` with the rule message.
+
+**Synthetic demo users** (added by the seed when the database is empty; not real people):
+
+| Email | Role |
+| --- | --- |
+| `requester@logistics.example` | Requester |
+| `staff1@logistics.example`, `staff2@logistics.example` | IT staff |
+| `manager@logistics.example` | IT Manager |
+
+All four use the synthetic demo password from `Seed:DemoPassword` in `appsettings.json` (`Demo-Pass-2026`). It is only for local runs and demos; no real password is in the repository.
+
+**Existing databases:** the `Users` table is new. `EnsureCreated` does not add it to an old database, so reset the database once: delete `HelpDesk.Api/helpdesk.db`, or run `docker compose down -v` for Docker (see "Database").
+
+In Swagger, call `POST /auth/login` first; the browser keeps the cookie for the following requests.
+
 ## Run with Docker (test environment)
 
 The test environment is the Docker Compose setup in `docker-compose.yml` (IHD-59). It starts the API with its SQLite database, which is kept in the Docker volume `helpdesk-data`.
@@ -117,7 +147,7 @@ When a ticket moves to Resolved, the requester gets an SMS notification (SR-22, 
 
 - **Interface:** `ISmsService` in `HelpDesk.Core/Notifications`. `Ticket.ChangeStatus` calls it only after a successful move to Resolved, so a rejected change sends nothing. A ticket without a requester sends nothing.
 - **Fake service:** `SimulatedSmsService` stores each message (recipient and text) in memory. The API registers it as a singleton, so the messages are kept until the API stops and are lost on restart.
-- **See the messages:** `GET /notifications/sms` lists all stored messages; `GET /notifications/sms?recipient=<user>` lists one requester's messages. Use Swagger at `/swagger` during the demo.
+- **See the messages:** `GET /notifications/sms` (login needed). A requester sees only their own messages; IT staff and the IT Manager see all messages or filter with `?recipient=<email>`. Use Swagger at `/swagger` during the demo.
 - **Tests:** `HelpDesk.Tests/Tickets/TicketResolvedSmsTests.cs` (unit tests with a new `SimulatedSmsService`) and two API tests in `TicketEndpointsTests`.
 - **Real SMS later:** a real provider would be a new class that implements `ISmsService`, registered in `Program.cs` instead of `SimulatedSmsService`. The ticket rules do not change.
 
