@@ -13,6 +13,26 @@ public sealed record DashboardSummary(
     IReadOnlyDictionary<TicketType, int> OpenByType,
     int FlaggedForItManager)
 {
-    public static DashboardSummary From(IEnumerable<Ticket> tickets) =>
-        throw new NotImplementedException();
+    public static DashboardSummary From(IEnumerable<Ticket> tickets)
+    {
+        var all = tickets.ToList();
+        var open = all.Where(t => t.Status != TicketStatus.Closed).ToList();
+        var untaken = open
+            .Where(t => t.Status == TicketStatus.New && t.AssignedTechnician is null)
+            .ToList();
+
+        return new DashboardSummary(
+            Overdue: open.Count(t => t.IsOverdue()),
+            Untaken: untaken.Count,
+            UntakenUrgent: untaken.Count(t => t.Priority == TicketPriority.Urgent),
+            OpenPerStaff: CountBy(open.Where(t => t.AssignedTechnician is not null), t => t.AssignedTechnician!),
+            OpenByStatus: CountBy(open, t => t.Status),
+            OpenByPriority: CountBy(open, t => t.Priority),
+            OpenByType: CountBy(open.Where(t => t.Type is not null), t => t.Type!.Value),
+            FlaggedForItManager: open.Count(t => t.FlaggedForItManager));
+    }
+
+    private static Dictionary<TKey, int> CountBy<TKey>(IEnumerable<Ticket> tickets, Func<Ticket, TKey> key)
+        where TKey : notnull =>
+        tickets.GroupBy(key).ToDictionary(g => g.Key, g => g.Count());
 }
