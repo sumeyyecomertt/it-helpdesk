@@ -83,9 +83,12 @@ public class Ticket
 
     // IHD-69 / SR-29, SR-32: a New ticket is overdue when more working time than its response
     // limit has passed since it was created. Reaching the limit exactly is not overdue.
-    public bool IsOverdue() =>
+    public bool IsOverdue() => IsOverdue(_clock.GetUtcNow());
+
+    // IHD-73 / SR-32: the same rule at a given moment, so the dashboard can use the application clock.
+    public bool IsOverdue(DateTimeOffset now) =>
         Status == TicketStatus.New
-        && BusinessCalendar.WorkingTimeBetween(CreatedAt, _clock.GetUtcNow()) > ResponseLimit;
+        && BusinessCalendar.WorkingTimeBetween(CreatedAt, now) > ResponseLimit;
     
             // IHD-70 / SR-27: when the ticket last moved to Resolved; the automatic closing period starts here.
     // A "Not tested yet" answer does not change it.

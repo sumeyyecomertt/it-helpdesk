@@ -16,7 +16,7 @@ public sealed record DashboardSummary(
     // SR-35, SR-46: from creation to Closed, without On Hold time; null when nothing is closed.
     public TimeSpan? AverageResolutionTime { get; init; }
 
-    public static DashboardSummary From(IEnumerable<Ticket> tickets)
+    public static DashboardSummary From(IEnumerable<Ticket> tickets, DateTimeOffset? now = null)
     {
         var all = tickets.ToList();
         var open = all.Where(t => t.Status != TicketStatus.Closed).ToList();
@@ -25,7 +25,7 @@ public sealed record DashboardSummary(
             .ToList();
 
         return new DashboardSummary(
-            Overdue: open.Count(t => t.IsOverdue()),
+            Overdue: open.Count(t => now is { } moment ? t.IsOverdue(moment) : t.IsOverdue()),
             Untaken: untaken.Count,
             UntakenUrgent: untaken.Count(t => t.Priority == TicketPriority.Urgent),
             OpenPerStaff: CountBy(open.Where(t => t.AssignedTechnician is not null), t => t.AssignedTechnician!),
