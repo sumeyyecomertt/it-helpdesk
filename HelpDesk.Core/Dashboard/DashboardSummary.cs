@@ -13,6 +13,9 @@ public sealed record DashboardSummary(
     IReadOnlyDictionary<TicketType, int> OpenByType,
     int FlaggedForItManager)
 {
+    // SR-35, SR-46: from creation to Closed, without On Hold time; null when nothing is closed.
+    public TimeSpan? AverageResolutionTime { get; init; }
+
     public static DashboardSummary From(IEnumerable<Ticket> tickets)
     {
         var all = tickets.ToList();
