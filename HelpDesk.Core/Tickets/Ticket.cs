@@ -109,9 +109,18 @@ public class Ticket
             return false;
         }
 
+        ClosedAt = BusinessCalendar.AddBusinessDays(ResolvedAt!.Value, AutoCloseBusinessDays);
         Status = TicketStatus.Closed;
         return true;
     }
+
+    // IHD-73 / SR-35: when the ticket was closed; null while it is not closed.
+    public DateTimeOffset? ClosedAt { get; private set; }
+
+    // IHD-73 / SR-46: the start of the current On Hold period, and the total of finished periods.
+    public DateTimeOffset? OnHoldSince { get; private set; }
+
+    public TimeSpan TimeOnHold { get; private set; }
 
     // IHD-56: the clock used to time each status change (SR-32: adjustable in tests).
     private readonly TimeProvider _clock = TimeProvider.System;
@@ -130,6 +139,7 @@ public class Ticket
         EnsureCanChangeStatusTo(newStatus);
 
         RememberWhenResolved(newStatus);
+        TrackOnHold(newStatus);
         Status = newStatus;
     }
 
@@ -167,6 +177,7 @@ public class Ticket
         EnsureCanChangeStatusTo(TicketStatus.InProgress);
         EnsureAssignedTo(technician);
 
+        TrackOnHold(TicketStatus.InProgress);
         Status = TicketStatus.InProgress;
     }
 
@@ -197,6 +208,7 @@ public class Ticket
     {
         EnsureResolved();
 
+        ClosedAt = _clock.GetUtcNow();
         Status = TicketStatus.Closed;
     }
 
@@ -261,7 +273,22 @@ public class Ticket
     {
         _history.Add(new StatusChange(Status, newStatus, role, _clock.GetUtcNow()));
         RememberWhenResolved(newStatus);
+        TrackOnHold(newStatus);
         Status = newStatus;
+    }
+
+    // IHD-73 / SR-46: call before the status changes.
+    private void TrackOnHold(TicketStatus newStatus)
+    {
+        if (newStatus == TicketStatus.OnHold)
+        {
+            OnHoldSince = _clock.GetUtcNow();
+        }
+        else if (OnHoldSince is { } since)
+        {
+            TimeOnHold += _clock.GetUtcNow() - since;
+            OnHoldSince = null;
+        }
     }
 
     // IHD-71 / SR-22: runs only after a successful change, so a rejected change sends no SMS.

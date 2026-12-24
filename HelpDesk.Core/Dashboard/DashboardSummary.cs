@@ -32,7 +32,20 @@ public sealed record DashboardSummary(
             OpenByStatus: CountBy(open, t => t.Status),
             OpenByPriority: CountBy(open, t => t.Priority),
             OpenByType: CountBy(open.Where(t => t.Type is not null), t => t.Type!.Value),
-            FlaggedForItManager: open.Count(t => t.FlaggedForItManager));
+            FlaggedForItManager: open.Count(t => t.FlaggedForItManager))
+        {
+            AverageResolutionTime = AverageOf(all)
+        };
+    }
+
+    private static TimeSpan? AverageOf(IEnumerable<Ticket> tickets)
+    {
+        var seconds = tickets
+            .Where(t => t.Status == TicketStatus.Closed && t.ClosedAt is not null)
+            .Select(t => (t.ClosedAt!.Value - t.CreatedAt - t.TimeOnHold).TotalSeconds)
+            .ToList();
+
+        return seconds.Count == 0 ? null : TimeSpan.FromSeconds(seconds.Average());
     }
 
     private static Dictionary<TKey, int> CountBy<TKey>(IEnumerable<Ticket> tickets, Func<Ticket, TKey> key)
