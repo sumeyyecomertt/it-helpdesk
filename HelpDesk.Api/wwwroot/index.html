@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IT Help Desk</title>
+  <!-- IHD-74: simple pages for requesters and IT staff, served by the API. Works in a mobile browser (NFR-01). -->
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; font-size: 16px; background: #f4f5f7; color: #172b4d; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #0052cc; color: #fff; }
+    header h1 { margin: 0; font-size: 18px; }
+    main { max-width: 640px; margin: 0 auto; padding: 16px; }
+    section { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    h2 { margin: 0 0 12px; font-size: 17px; }
+    label { display: block; margin: 8px 0 4px; font-weight: 600; }
+    input, textarea { width: 100%; padding: 10px; font-size: 16px; border: 1px solid #c1c7d0; border-radius: 6px; }
+    button { padding: 10px 14px; margin: 8px 8px 0 0; font-size: 15px; border: 0; border-radius: 6px; background: #0052cc; color: #fff; cursor: pointer; }
+    button.secondary { background: #dfe1e6; color: #172b4d; }
+    header button { margin: 0; background: #fff; color: #0052cc; }
+    .ticket { border: 1px solid #dfe1e6; border-radius: 6px; padding: 12px; margin-bottom: 10px; }
+    .ticket p { margin: 4px 0; }
+    .status { display: inline-block; padding: 2px 8px; border-radius: 10px; background: #deebff; font-size: 13px; font-weight: 600; }
+    .muted { color: #5e6c84; font-size: 14px; }
+    #message { display: none; padding: 12px; border-radius: 6px; margin-bottom: 16px; }
+    #message.error { display: block; background: #ffebe6; color: #bf2600; }
+    #message.ok { display: block; background: #e3fcef; color: #006644; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>IT Help Desk</h1>
+    <button id="logout" class="hidden" type="button">Log out</button>
+  </header>
+
+  <main>
+    <div id="message"></div>
+
+    <!-- SR-01: log in with a company email and password. -->
+    <section id="login-view" class="hidden">
+      <h2>Log in</h2>
+      <form id="login-form">
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username" required>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Log in</button>
+      </form>
+    </section>
+
+    <!-- Requester: create a ticket, follow it and answer a resolved one. -->
+    <div id="requester-view" class="hidden">
+      <section>
+        <h2>Report a problem</h2>
+        <form id="create-form">
+          <label for="what">What happened?</label>
+          <textarea id="what" rows="3" required></textarea>
+          <label for="where">Where?</label>
+          <input id="where" required>
+          <button type="submit">Send ticket</button>
+        </form>
+      </section>
+      <section>
+        <h2>My tickets</h2>
+        <button class="secondary" type="button" data-refresh>Refresh</button>
+        <div id="my-tickets"></div>
+      </section>
+    </div>
+
+    <!-- IT staff and IT Manager: see open tickets, take them and change their status. -->
+    <section id="staff-view" class="hidden">
+      <h2>Open tickets</h2>
+      <button class="secondary" type="button" data-refresh>Refresh</button>
+      <div id="open-tickets"></div>
+    </section>
+  </main>
+
+  <script>
+    const statusNames = { New: "New", InProgress: "In Progress", OnHold: "On Hold", Resolved: "Resolved", Closed: "Closed" };
+    let me = null;
+
+    // Calls the API; the login cookie is sent automatically by the browser.
+    async function api(method, url, body) {
+      const options = { method, headers: {} };
+      if (body !== undefined) {
+        options.headers["Content-Type"] = "application/json";
+        options.body = JSON.stringify(body);
+      }
+      const response = await fetch(url, options);
+      const text = await response.text();
+      const data = text ? JSON.parse(text) : null;
+      if (!response.ok) {
+        const error = new Error((data && data.error) || `Request failed (${response.status}).`);
+        error.status = response.status;
+        throw error;
+      }
+      return data;
+    }
+
+    function showMessage(text, kind) {
+      const box = document.getElementById("message");
+      box.textContent = text;
+      box.className = kind;
+    }
+
+    function clearMessage() {
+      document.getElementById("message").className = "";
+    }
+
+    // Ticket text comes from users, so it is always inserted as text, never as HTML.
+    function el(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+
+    function ticketCard(ticket) {
+      const card = el("div", undefined, "ticket");
+      const title = el("p");
+      title.append(el("strong", `#${ticket.id} `), el("span", statusNames[ticket.status] || ticket.status, "status"));
+      card.append(
+        title,
+        el("p", ticket.whatHappened),
+        el("p", `Where: ${ticket.where}`, "muted"),
+        el("p", `Held by: ${ticket.assignedTechnician || "nobody yet"}`, "muted"),
+        el("p", `Created: ${new Date(ticket.createdAt).toLocaleString()}`, "muted"));
+      return card;
+    }
+
+    function actionButton(text, onClick, secondary) {
+      const button = el("button", text, secondary ? "secondary" : undefined);
+      button.type = "button";
+      button.addEventListener("click", async () => {
+        clearMessage();
+        try {
+          await onClick();
+          showMessage("Done.", "ok");
+          await refresh();
+        } catch (error) {
+          showMessage(error.message, "error");
+        }
+      });
+      return button;
+    }
+
+    // SR-09, SR-23: the requester's own tickets; a Resolved ticket can be answered.
+    async function loadMyTickets() {
+      const list = document.getElementById("my-tickets");
+      const tickets = await api("GET", "/tickets/mine");
+      list.replaceChildren();
+      if (tickets.length === 0) list.append(el("p", "You have no tickets yet.", "muted"));
+      for (const ticket of tickets.slice().reverse()) {
+        const card = ticketCard(ticket);
+        if (ticket.status === "Resolved") {
+          card.append(
+            el("p", "Is the problem solved?"),
+            actionButton("Yes, solved", () => api("POST", `/tickets/${ticket.id}/answer`, { answer: "Confirm" })),
+            actionButton("Not solved", () => api("POST", `/tickets/${ticket.id}/answer`, { answer: "NotSolved" }), true),
+            actionButton("Not tested yet", () => api("POST", `/tickets/${ticket.id}/answer`, { answer: "NotTestedYet" }), true));
+        }
+        list.append(card);
+      }
+    }
+
+    // SR-13, SR-21: IT staff take New tickets and move the tickets they hold;
+    // the IT Manager can resolve an In Progress ticket (SR-21, R13).
+    async function loadOpenTickets() {
+      const list = document.getElementById("open-tickets");
+      const tickets = await api("GET", "/tickets/open");
+      const isStaff = me.role === "Technician";
+      const isManager = me.role === "ITManager";
+      list.replaceChildren();
+      if (tickets.length === 0) list.append(el("p", "There are no open tickets.", "muted"));
+      for (const ticket of tickets) {
+        const card = ticketCard(ticket);
+        const heldByMe = ticket.assignedTechnician === me.email;
+        const setStatus = status => () => api("PATCH", `/tickets/${ticket.id}/status`, { status });
+
+        if (isStaff && ticket.status === "New" && !ticket.assignedTechnician) {
+          card.append(actionButton("Take", () => api("POST", `/tickets/${ticket.id}/take`)));
+        }
+        if (isStaff && heldByMe && ticket.status === "InProgress") {
+          card.append(actionButton("Resolved", setStatus("Resolved")), actionButton("On Hold", setStatus("OnHold"), true));
+        }
+        if (isStaff && heldByMe && ticket.status === "OnHold") {
+          card.append(actionButton("Continue work", setStatus("InProgress")));
+        }
+        if (isManager && ticket.status === "InProgress") {
+          card.append(actionButton("Resolved", setStatus("Resolved")));
+        }
+        list.append(card);
+      }
+    }
+
+    async function refresh() {
+      if (!me) return;
+      if (me.role === "Requester") await loadMyTickets();
+      else await loadOpenTickets();
+    }
+
+    function showView() {
+      document.getElementById("login-view").classList.toggle("hidden", me !== null);
+      document.getElementById("logout").classList.toggle("hidden", me === null);
+      document.getElementById("requester-view").classList.toggle("hidden", !me || me.role !== "Requester");
+      document.getElementById("staff-view").classList.toggle("hidden", !me || me.role === "Requester");
+    }
+
+    async function start() {
+      try {
+        me = await api("GET", "/auth/me");
+      } catch {
+        me = null;
+      }
+      showView();
+      try {
+        await refresh();
+      } catch (error) {
+        showMessage(error.message, "error");
+      }
+    }
+
+    document.getElementById("login-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      clearMessage();
+      try {
+        me = await api("POST", "/auth/login", {
+          email: document.getElementById("email").value,
+          password: document.getElementById("password").value
+        });
+        document.getElementById("password").value = "";
+        showView();
+        await refresh();
+      } catch (error) {
+        showMessage(error.message, "error");
+      }
+    });
+
+    document.getElementById("logout").addEventListener("click", async () => {
+      await api("POST", "/auth/logout");
+      me = null;
+      clearMessage();
+      showView();
+    });
+
+    // SR-05: the requester describes what happened and where.
+    document.getElementById("create-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      clearMessage();
+      try {
+        const ticket = await api("POST", "/tickets", {
+          whatHappened: document.getElementById("what").value,
+          where: document.getElementById("where").value
+        });
+        event.target.reset();
+        showMessage(`Ticket #${ticket.id} was created.`, "ok");
+        await refresh();
+      } catch (error) {
+        showMessage(error.message, "error");
+      }
+    });
+
+    for (const button of document.querySelectorAll("[data-refresh]")) {
+      button.addEventListener("click", async () => {
+        clearMessage();
+        try {
+          await refresh();
+        } catch (error) {
+          showMessage(error.message, "error");
+        }
+      });
+    }
+
+    start();
+  </script>
+</body>
+</html>
