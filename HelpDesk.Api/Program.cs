@@ -43,6 +43,11 @@ if (!Path.IsPathRooted(sqlite.DataSource))
 builder.Services.AddDbContext<HelpDeskDbContext>(options => options.UseSqlite(sqlite.ToString()));
 builder.Services.AddScoped<TicketStore>();
 
+
+// IHD-70 fix / SR-27: closes Resolved tickets automatically on a regular schedule.
+builder.Services.AddScoped<AutoCloseJob>();
+builder.Services.AddHostedService<AutoCloseService>();
+
 // IHD-72: user accounts; passwords are stored as salted hashes (NFR-03).
 builder.Services.AddSingleton<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
 builder.Services.AddScoped<AccountService>();

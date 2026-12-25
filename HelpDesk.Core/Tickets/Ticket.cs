@@ -117,6 +117,22 @@ public class Ticket
         return true;
     }
 
+        // IHD-70 fix / SR-27, SR-32: the same rule at a given moment, so the API can use the
+    // application clock (a ticket read from the database does not have the test clock).
+    public bool CloseAutomaticallyIfDue(DateTimeOffset now)
+    {
+        if (Status != TicketStatus.Resolved
+            || ResolvedAt is null
+            || now < BusinessCalendar.AddBusinessDays(ResolvedAt.Value, AutoCloseBusinessDays))
+        {
+            return false;
+        }
+
+        ClosedAt = BusinessCalendar.AddBusinessDays(ResolvedAt.Value, AutoCloseBusinessDays);
+        Status = TicketStatus.Closed;
+        return true;
+    }
+
     // IHD-73 / SR-35: when the ticket was closed; null while it is not closed.
     public DateTimeOffset? ClosedAt { get; private set; }
 
