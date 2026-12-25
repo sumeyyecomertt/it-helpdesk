@@ -97,22 +97,29 @@ public class Ticket
     // IHD-70 / SR-27: default automatic closing period (2 business days, SR-30).
     private const int AutoCloseBusinessDays = 2;
 
-    // IHD-70 / SR-27, SR-32: the ticket is due when the adjustable clock reaches
+        // IHD-70 / SR-27, SR-32: the ticket is due when the clock reaches
     // 2 business days after it was resolved, at the same time of day.
-    private bool IsAutoCloseDue() =>
+    private bool IsAutoCloseDue(DateTimeOffset now) =>
         Status == TicketStatus.Resolved
         && ResolvedAt is { } resolvedAt
-        && _clock.GetUtcNow() >= BusinessCalendar.AddBusinessDays(resolvedAt, AutoCloseBusinessDays);
+        && now >= AutoCloseDueAt(resolvedAt);
+
+    private static DateTimeOffset AutoCloseDueAt(DateTimeOffset resolvedAt) =>
+        BusinessCalendar.AddBusinessDays(resolvedAt, AutoCloseBusinessDays);
 
     // IHD-70 / SR-27: closes a Resolved ticket automatically when the closing period has passed.
-    public bool CloseAutomaticallyIfDue()
+    public bool CloseAutomaticallyIfDue() => CloseAutomaticallyIfDue(_clock.GetUtcNow());
+
+    // IHD-70 fix / SR-27, SR-32: the same rule at a given moment, so the API can use the
+    // application clock (a ticket read from the database does not have the test clock).
+    public bool CloseAutomaticallyIfDue(DateTimeOffset now)
     {
-        if (!IsAutoCloseDue())
+        if (!IsAutoCloseDue(now))
         {
             return false;
         }
 
-        ClosedAt = BusinessCalendar.AddBusinessDays(ResolvedAt!.Value, AutoCloseBusinessDays);
+        ClosedAt = AutoCloseDueAt(ResolvedAt!.Value);
         Status = TicketStatus.Closed;
         return true;
     }
