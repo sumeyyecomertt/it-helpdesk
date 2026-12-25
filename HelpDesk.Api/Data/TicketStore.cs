@@ -27,6 +27,9 @@ public sealed class TicketStore
     public IReadOnlyList<(int Id, Ticket Ticket)> ListByHolder(string holder) =>
         WithIds(_db.Tickets.Where(t => t.AssignedTechnician == holder));
 
+    // IHD-73 / SR-33: every ticket, oldest first, for the dashboard.
+    public IReadOnlyList<(int Id, Ticket Ticket)> ListAll() => WithIds(_db.Tickets);
+
     // Saves changes made by the Core rules. Call it only after a rule has succeeded,
     // so a rejected change is never written to the database.
     public void Save() => _db.SaveChanges();

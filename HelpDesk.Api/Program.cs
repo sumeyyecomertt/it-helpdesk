@@ -4,6 +4,7 @@ using HelpDesk.Api.Auth;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Logging;
 using HelpDesk.Api.Tickets;
+using HelpDesk.Core.Dashboard;
 using HelpDesk.Core.Notifications;
 using HelpDesk.Core.Tickets;
 using HelpDesk.Core.Users;
@@ -346,6 +347,36 @@ tickets.MapPost("/{id:int}/reassign", (int id, ReassignTicketRequest request, Cl
     }
 })
 .WithName("ReassignTicket")
+.WithOpenApi();
+
+// IHD-73 / SR-33, SR-34, SR-35: the service dashboard, for IT staff and the IT Manager only.
+app.MapGet("/dashboard", (ClaimsPrincipal principal, TicketStore store, TimeProvider clock) =>
+{
+    var user = CurrentUser.From(principal);
+    if (user.Role == UserRole.Requester)
+    {
+        return Results.Json(
+            new { error = "Only IT staff and the IT Manager can see the dashboard." },
+            statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    var all = store.ListAll();
+    var now = clock.GetUtcNow();
+    var summary = DashboardSummary.From(all.Select(t => t.Ticket), now);
+
+    var overdue = all
+        .Where(t => t.Ticket.IsOverdue(now))
+        .Select(t => TicketResponse.From(t.Id, t.Ticket))
+        .ToList();
+    var flagged = all
+        .Where(t => t.Ticket.Status != TicketStatus.Closed && t.Ticket.FlaggedForItManager)
+        .Select(t => TicketResponse.From(t.Id, t.Ticket))
+        .ToList();
+
+    return Results.Ok(DashboardResponse.From(summary, overdue, flagged));
+})
+.RequireAuthorization()
+.WithName("GetDashboard")
 .WithOpenApi();
 
 // IHD-71 / SR-22: shows the messages stored by the simulated SMS service.

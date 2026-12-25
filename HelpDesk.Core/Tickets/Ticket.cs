@@ -83,9 +83,12 @@ public class Ticket
 
     // IHD-69 / SR-29, SR-32: a New ticket is overdue when more working time than its response
     // limit has passed since it was created. Reaching the limit exactly is not overdue.
-    public bool IsOverdue() =>
+    public bool IsOverdue() => IsOverdue(_clock.GetUtcNow());
+
+    // IHD-73 / SR-32: the same rule at a given moment, so the dashboard can use the application clock.
+    public bool IsOverdue(DateTimeOffset now) =>
         Status == TicketStatus.New
-        && BusinessCalendar.WorkingTimeBetween(CreatedAt, _clock.GetUtcNow()) > ResponseLimit;
+        && BusinessCalendar.WorkingTimeBetween(CreatedAt, now) > ResponseLimit;
     
             // IHD-70 / SR-27: when the ticket last moved to Resolved; the automatic closing period starts here.
     // A "Not tested yet" answer does not change it.
@@ -109,9 +112,18 @@ public class Ticket
             return false;
         }
 
+        ClosedAt = BusinessCalendar.AddBusinessDays(ResolvedAt!.Value, AutoCloseBusinessDays);
         Status = TicketStatus.Closed;
         return true;
     }
+
+    // IHD-73 / SR-35: when the ticket was closed; null while it is not closed.
+    public DateTimeOffset? ClosedAt { get; private set; }
+
+    // IHD-73 / SR-46: the start of the current On Hold period, and the total of finished periods.
+    public DateTimeOffset? OnHoldSince { get; private set; }
+
+    public TimeSpan TimeOnHold { get; private set; }
 
     // IHD-56: the clock used to time each status change (SR-32: adjustable in tests).
     private readonly TimeProvider _clock = TimeProvider.System;
@@ -130,6 +142,7 @@ public class Ticket
         EnsureCanChangeStatusTo(newStatus);
 
         RememberWhenResolved(newStatus);
+        TrackOnHold(newStatus);
         Status = newStatus;
     }
 
@@ -167,6 +180,7 @@ public class Ticket
         EnsureCanChangeStatusTo(TicketStatus.InProgress);
         EnsureAssignedTo(technician);
 
+        TrackOnHold(TicketStatus.InProgress);
         Status = TicketStatus.InProgress;
     }
 
@@ -197,6 +211,7 @@ public class Ticket
     {
         EnsureResolved();
 
+        ClosedAt = _clock.GetUtcNow();
         Status = TicketStatus.Closed;
     }
 
@@ -261,7 +276,22 @@ public class Ticket
     {
         _history.Add(new StatusChange(Status, newStatus, role, _clock.GetUtcNow()));
         RememberWhenResolved(newStatus);
+        TrackOnHold(newStatus);
         Status = newStatus;
+    }
+
+    // IHD-73 / SR-46: call before the status changes.
+    private void TrackOnHold(TicketStatus newStatus)
+    {
+        if (newStatus == TicketStatus.OnHold)
+        {
+            OnHoldSince = _clock.GetUtcNow();
+        }
+        else if (OnHoldSince is { } since)
+        {
+            TimeOnHold += _clock.GetUtcNow() - since;
+            OnHoldSince = null;
+        }
     }
 
     // IHD-71 / SR-22: runs only after a successful change, so a rejected change sends no SMS.
