@@ -100,6 +100,10 @@ using (var scope = app.Services.CreateScope())
 app.UseSwagger();
 app.UseSwaggerUI();
 
+// IHD-74: the web pages in wwwroot; index.html is the start page.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -317,6 +321,25 @@ tickets.MapGet("/held", (ClaimsPrincipal principal, TicketStore store) =>
     return Results.Ok(held);
 })
 .WithName("ListHeldTickets")
+.WithOpenApi();
+
+// IHD-74 / SR-13: IT staff and the IT Manager see every ticket that is not Closed, so they can take and work on them.
+tickets.MapGet("/open", (ClaimsPrincipal principal, TicketStore store) =>
+{
+    var user = CurrentUser.From(principal);
+    if (user.Role == UserRole.Requester)
+    {
+        return Results.Json(
+            new { error = "Only IT staff and the IT Manager can see all open tickets." },
+            statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    var open = store.ListAll()
+        .Where(t => t.Ticket.Status != TicketStatus.Closed)
+        .Select(t => TicketResponse.From(t.Id, t.Ticket));
+    return Results.Ok(open);
+})
+.WithName("ListOpenTickets")
 .WithOpenApi();
 
 // IHD-58 / SR-16: the logged-in IT Manager assigns or reassigns a ticket to an IT staff member.
