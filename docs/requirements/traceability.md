@@ -42,6 +42,25 @@ Links each requirement implemented in Sprint 1, Sprint 2 and Sprint 3 to its use
 | NFR-03 | – | `PasswordStorageTests.AllStoredPasswords_AreSaltedHashes_NeverPlainText`<br>`PasswordStorageTests.UserTable_HasNoColumnForThePlainPassword` | IHD-72 (PR link added on merge) | 3 | Implemented – every stored user record is checked; only a salted hash (ASP.NET Core `PasswordHasher`) is stored |
 | NFR-04 | – | `HealthAndLoggingTests.Health_WithReachableDatabase_ReturnsOk`<br>`HealthAndLoggingTests.Health_WithUnreachableDatabase_ReturnsServiceUnavailableAndLogsError` | [#59](https://github.com/sumeyyecomertt/it-helpdesk/pull/59) (IHD-59) | 2 | Partial – Docker test environment and health check are done; the timed start by another team member is not recorded yet |
 
+## Acceptance tests (IHD-75)
+
+The three scenarios in [scenarios.md](scenarios.md) run as API-level acceptance tests against the real API and a SQLite test database in CI (`HelpDesk.Tests/Acceptance/ScenarioAcceptanceTests.cs`). Each test follows the scenario's initial conditions, normal flow and final state, and covers at least one exception.
+
+| Scenario | Acceptance test | Exception covered | Requirements checked | PR link |
+| --- | --- | --- | --- | --- |
+| [S1 – Create and resolve a ticket](scenarios.md#s1--create-and-resolve-a-ticket) | `ScenarioAcceptanceTests.S1_RequesterCreatesTicket_ItStaffResolvesIt_RequesterConfirms` | E1 – required field missing | SR-06, SR-08, SR-09, SR-13, SR-18, SR-20, SR-21, SR-22, SR-23, SR-24 | IHD-75 (PR link added on merge) |
+| [S2 – Invalid status change](scenarios.md#s2--invalid-status-change-error-case) | `ScenarioAcceptanceTests.S2_InvalidStatusChange_IsRejectedAndTicketIsUnchanged` | E1 – change by someone who does not hold the ticket | SR-16, SR-18, SR-19, SR-21 | IHD-75 (PR link added on merge) |
+| [S3 – Reopening a resolved ticket](scenarios.md#s3--reopening-a-resolved-ticket) | `ScenarioAcceptanceTests.S3_RequesterReopensResolvedTicket_ItIsResolvedAgainAndClosed` | E3 – answer to a closed ticket | SR-22, SR-24, SR-25, SR-28 | IHD-75 (PR link added on merge) |
+
+Other exceptions are covered by earlier tests: S1 E2 (two IT staff take the ticket at the same time) by `ConcurrentTakeTests` (IHD-52), and S1 E3 (automatic closing) by `AutoCloseScheduleTests` (IHD-70).
+
+Differences between the tests and the scenario text, because of the current code:
+
+- **S1 steps 3–4:** taking a ticket moves it to In Progress at once (requirements review R6); the scenario still describes a separate "start work" step.
+- **S1 step 1:** the priority is not sent, because `POST /tickets` does not accept a priority yet (SR-07, Partial).
+- **S3 step 2 and E1:** the "Not solved" explanation is not required yet (SR-25, Partial), so it is not sent and E1 is not tested.
+- **History (SR-31):** not checked, because the status history is not stored in the database and has no API endpoint yet.
+
 ## Gaps found while updating this table
 
 - **SR-19:** `PATCH /tickets/{id}/status` uses `Ticket.ChangeStatus(status)`, which checks only that the ticket is not Closed. A New ticket can therefore be moved straight to Resolved or On Hold. This should be recorded in the defect log (IHD-66).
