@@ -48,7 +48,7 @@ public class Ticket
 
     // IHD-55 / SR-26, changed by IHD-61 / CR-02: "Not solved" answers that still return the
     // ticket to the same holder. An Urgent ticket goes to the IT Manager one answer earlier.
-    private const int MaxReopensWithSameHolder = 2;
+    private const int MaxReopensWithSameHolder = 3;
     private const int MaxReopensWithSameHolderWhenUrgent = 1;
 
     // IHD-55 / SR-25: how many times the requester answered "Not solved".
