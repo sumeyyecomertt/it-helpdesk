@@ -26,4 +26,4 @@ COPY --from=build /app/publish .
 # Run as the non-root user that the .NET image provides.
 USER $APP_UID
 EXPOSE 8080
-ENTRYPOINT ["dotnet", "HelpDesk.Api.dll"]
+ENTRYPOINT ["dotnet", "HelpDesk.API.dll"]
