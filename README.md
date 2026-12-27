@@ -123,17 +123,51 @@ In Swagger, call `POST /auth/login` first; the browser keeps the cookie for the 
 
 The test environment is the Docker Compose setup in `docker-compose.yml` (IHD-59). It starts the API with its SQLite database, which is kept in the Docker volume `helpdesk-data`.
 
-Requirements: Docker Desktop (or Docker Engine with Compose).
+Requirements: Git and Docker Desktop (or Docker Engine with Compose). After installing Docker, open a new terminal and make sure Docker Desktop is running.
+
+Run the steps in order. Each command block does one thing.
+
+**1. Get the code.** No configuration is needed for a local test run.
 
 ```bash
-docker compose up --build -d        # build the image and start the API
-curl http://localhost:8080/health   # {"status":"ok","database":"ok"}
-docker compose logs api             # show the API log
-docker compose down                 # stop, keep the tickets
-docker compose down -v              # stop and delete the database (reset)
+git clone https://github.com/sumeyyecomertt/it-helpdesk.git
+cd it-helpdesk
 ```
 
-On Windows PowerShell use `Invoke-RestMethod http://localhost:8080/health` instead of `curl`, or open the address in a browser. Swagger is at `http://localhost:8080/swagger`.
+**2. Build and start the API.** The first build downloads the .NET images and takes longer.
+
+```bash
+docker compose up --build -d
+```
+
+**3. Check that it works.** Wait a few seconds, then open `http://localhost:8080/health` in a browser. It shows `{"status":"ok","database":"ok"}`.
+
+**4. Log in.** Open Swagger at `http://localhost:8080/swagger`, call `POST /auth/login`, then try `GET /dashboard`. These are the synthetic demo login values:
+
+```json
+{ "email": "manager@logistics.example", "password": "Demo-Pass-2026" }
+```
+
+For the other roles, see [Login and roles](#login-and-roles).
+
+**Reset the data** (deletes all test tickets and users, then starts again):
+
+```bash
+docker compose down -v
+docker compose up -d
+```
+
+**Stop** (keeps the tickets):
+
+```bash
+docker compose down
+```
+
+**Show the API log:**
+
+```bash
+docker compose logs api
+```
 
 **Health check:** `GET /health` returns `200 {"status":"ok","database":"ok"}` when the API and the database are reachable, and `503 {"status":"unhealthy","database":"unreachable"}` when the database is not.
 
