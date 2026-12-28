@@ -3,7 +3,11 @@
 **Source of truth for:** TDD unit/integration tests (`Core` & `Tests`), state diagram (`docs/diagrams/ticket-state.drawio`), and decision table (`docs/requirements/decision-table-status-change.md`).
 **Based on:** `docs/requirements/requirements.md` (`SR-06`–`SR-08`, `SR-13`–`SR-32`, `SR-36`–`SR-46`) and `requirements_review_with_the_client.md` (`IHD-32`: `R1`, `R6`, `R7`, `R8`, `R9`, `R11`, `R12`, `R13`, `R15`).
 
-> **Sprint 1 vs. target v1.1 note:** This file defines the target v1.1 rules agreed after the client interview (`IHD-19`) and review (`IHD-32`). Partial Sprint 1 code (`IHD-29`) currently implements `Assign` (stays `New`) and `StartWork` (`New -> In Progress`) separately and uses the initial 5-status enum; Sprint 2 tasks can extend the code and diagrams incrementally against this v1.1 baseline without blocking current tests.
+> **Final code (release v1.0.0, IHD-85):** this file defines the agreed target rules. The code implements them except for the parts below; details are in [traceability.md](../requirements/traceability.md).
+> - **Not in the code:** `Cancelled` and cancelling (`SR-38`), direct closing by the IT Manager or deputy (`SR-40`, `SR-41`), the hold reason (`SR-36`), the automatic return from `On Hold` (`SR-37`), the explanation for `Not solved` (`SR-25`), the closing reminder (`SR-44`), a closing period that can be changed without code (`SR-27`).
+> - **History (`SR-31`):** in memory only, without the user, and not for reopening or closing.
+> - **Holder set by the IT Manager:** a `New` ticket that was assigned (`SR-16`) stays `New` until its holder starts work.
+> - **Deviations D1 and D2:** a ticket without a holder can be taken in any status, and any logged-in user can close a `Resolved` ticket through the status endpoint.
 
 ## 1. Valid States (`SR-17`)
 
@@ -27,7 +31,7 @@ A ticket is always in exactly one of these six statuses:
 | From | To | Allowed role | Condition & side effects |
 | --- | --- | --- | --- |
 | *(None — Creation)* | `New` | Requester | Required fields `what happened` and `where` are non-empty (`SR-06`); priority is `Urgent` or `Normal` (defaults to `Normal`, `SR-07`). Saved with a short sequential ticket number and creation timestamp (`SR-08`, `IHD-32 R3`). |
-| `New` | `In Progress` | IT staff (holder) | IT staff member takes the untaken `New` ticket (becomes the sole holder and moves it to `In Progress` immediately, `SR-13`, `SR-21`, `IHD-32 R6`). Only one IT staff member can hold a ticket at a time; on concurrent take requests, only the first succeeds (`SR-14`). *(Note: Sprint 1 `IHD-29` code currently splits `Assign` and `StartWork` as two steps.)* |
+| `New` | `In Progress` | IT staff (holder) | IT staff member takes the untaken `New` ticket (becomes the sole holder and moves it to `In Progress` immediately, `SR-13`, `SR-21`, `IHD-32 R6`). Only one IT staff member can hold a ticket at a time; on concurrent take requests, only the first succeeds (`SR-14`). |
 | `New` | `Cancelled` | Requester (ticket owner) | Requester cancels their own ticket while it is still `New` (before IT starts work, `SR-38`). `Cancelled` tickets are excluded from response-time and resolution-time metrics (`SR-35`). |
 | `In Progress` | `On Hold` | IT staff (holder) | Only the IT staff member currently holding the ticket (`SR-21`). Requires a hold reason visible to the requester: `waiting for part`, `waiting for user`, or `waiting for external company` (`SR-36`). Time `On Hold` does not count toward response or resolution time (`SR-46`). |
 | `On Hold` | `In Progress` | IT staff (holder) | Holder manually resumes work (`SR-21`, `SR-37`). Required path for `waiting for part` and `waiting for external company`. |

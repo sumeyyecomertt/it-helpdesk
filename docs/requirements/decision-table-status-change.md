@@ -7,6 +7,12 @@
 | Works with | Naciye Nur Akkuş |
 | Source of truth | `docs/rules/ticket-status-rules.md` (v1.1), `docs/requirements/requirements.md` (`SR-13`–`SR-46`), `requirements_review_with_the_client.md` (`IHD-32`) |
 
+> **Final code (release v1.0.0, IHD-85):** this file defines the agreed target rules. The code implements them except for the parts below; details are in [traceability.md](traceability.md).
+> - **Not in the code:** `Cancelled` and cancelling (`SR-38`), direct closing by the IT Manager or deputy (`SR-40`, `SR-41`), the hold reason (`SR-36`), the automatic return from `On Hold` (`SR-37`), the explanation for `Not solved` (`SR-25`), the closing reminder (`SR-44`), a closing period that can be changed without code (`SR-27`).
+> - **History (`SR-31`):** in memory only, without the user, and not for reopening or closing.
+> - **Holder set by the IT Manager:** a `New` ticket that was assigned (`SR-16`) stays `New` until its holder starts work.
+> - **Deviations D1 and D2:** a ticket without a holder can be taken in any status, and any logged-in user can close a `Resolved` ticket through the status endpoint.
+
 ## 1. Scope and Conditions
 
 This decision table defines the outcome of the **change status** operation on an existing ticket for every combination of four conditions:
@@ -22,7 +28,7 @@ This decision table defines the outcome of the **change status** operation on an
    - **Fixed Deputy (Murat):** Always holds assignment, reassignment, and direct-closing rights (`SR-41`, `IHD-32 R13`).
    - **System (automatic):** Scheduled or event-driven transitions using the single adjustable clock (`SR-27`, `SR-32`, `SR-37`).
 4. **Required field / precondition:**
-   - **Assigned technician (`SR-13`, `SR-14`, `SR-21`, `IHD-32 R6`):** Technician must be present (caller takes the untaken `New` ticket or matches the current holder; on concurrent take, only the first succeeds). *(Note: partial Sprint 1 code in `IHD-29` currently splits `Assign` and `StartWork` into two calls.)*
+   - **Assigned technician (`SR-13`, `SR-14`, `SR-21`, `IHD-32 R6`):** Technician must be present (caller takes the untaken `New` ticket or matches the current holder; on concurrent take, only the first succeeds).
    - **Hold reason (`SR-36`):** Required when moving `In Progress -> On Hold` (`waiting for part`, `waiting for user`, or `waiting for external company`).
    - **Direct closing reason (`SR-40`, `IHD-32 R12`):** Required when IT Manager or Fixed Deputy closes without requester confirmation (duplicate — must include original ticket number, requester left the company, or opened by mistake).
    - **Requester answer & reopen explanation (`SR-23`, `SR-24`, `SR-25`, `SR-26`):** `Confirm`, `Not solved` (with required short explanation), or `Not tested yet` on a `Resolved` ticket; `ReopenCount` and the priority determine whether a reopen stays with the holder (Normal `< 2`, Urgent `< 1`) or escalates to the IT Manager (Normal `>= 2`, 3rd `Not solved`; Urgent `>= 1`, 2nd `Not solved`; `CR-02`).
