@@ -185,6 +185,16 @@ When a ticket moves to Resolved, the requester gets an SMS notification (SR-22, 
 - **Tests:** `HelpDesk.Tests/Tickets/TicketResolvedSmsTests.cs` (unit tests with a new `SimulatedSmsService`) and two API tests in `TicketEndpointsTests`.
 - **Real SMS later:** a real provider would be a new class that implements `ISmsService`, registered in `Program.cs` instead of `SimulatedSmsService`. The ticket rules do not change.
 
+## On Hold reason, overdue notifications and management report
+
+Added before the client acceptance (decisions with the client on 29 December 2026). All need a login.
+
+- **On Hold reason (SR-36):** `PATCH /tickets/{id}/status` with `{ "status": "OnHold", "reason": "WaitingForPart" }`. The reason is required: `WaitingForPart`, `WaitingForUser` or `WaitingForExternalCompany`; without it the change is rejected (400). The reason is returned as `onHoldReason` and shown to the requester until the ticket leaves On Hold.
+- **Overdue notifications (SR-42):** `GET /notifications/overdue` lists the overdue tickets of the logged-in user, shown on the web page. An Urgent overdue ticket is shown to the IT Manager and all IT staff, a Normal one only to the IT Manager; requesters get none (403) and the priority is not changed. The notification channel is not decided yet, so notifications are on screen only. There is no deputy for the IT Manager yet: every IT Manager account sees the Normal ones.
+- **Management report (SR-47):** `GET /reports/management?from=2026-12-21&to=2026-12-27` (IT Manager only; both days included, Türkiye time). It returns tickets opened and closed in the period, closed tickets split into confirmed by requester and closed automatically, the share taken within the SR-29 target (30 working minutes for Urgent, 4 working hours for Normal) and tickets opened per type. Tickets still New and not yet overdue are left out of the share, because their result is not known yet.
+
+**Existing databases:** these changes add the columns `OnHoldReason`, `TakenAt` and `ClosedAutomatically`. `EnsureCreated` does not add them to an old database, so reset the database once (`docker compose down -v`, see "Database").
+
 ## Code coverage
 
 CI measures **line coverage of `HelpDesk.Core`** on every run (IHD-60).

@@ -17,7 +17,7 @@ public class TicketHolderPermissionTests
     {
         var ticket = CreateTicketHeldBy("Selin");
 
-        ticket.ChangeStatus(TicketStatus.OnHold, "Selin", UserRole.Technician);
+        ticket.PutOnHold(OnHoldReason.WaitingForPart, "Selin", UserRole.Technician);
 
         Assert.Equal(TicketStatus.OnHold, ticket.Status);
     }

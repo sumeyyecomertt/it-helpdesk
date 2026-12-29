@@ -120,6 +120,7 @@ public class Ticket
         }
 
         ClosedAt = AutoCloseDueAt(ResolvedAt!.Value);
+        ClosedAutomatically = true;
         Status = TicketStatus.Closed;
         return true;
     }
@@ -132,8 +133,23 @@ public class Ticket
 
     public TimeSpan TimeOnHold { get; private set; }
 
+    // SR-36: why the ticket is On Hold; null when it is not On Hold.
+    public OnHoldReason? OnHoldReason { get; private set; }
+
+    // SR-47: when the ticket first moved from New to In Progress (taken by IT staff); null while New.
+    public DateTimeOffset? TakenAt { get; private set; }
+
+    // SR-47: true when the ticket was closed automatically after 2 business days (SR-27),
+    // false when the requester confirmed the solution.
+    public bool ClosedAutomatically { get; private set; }
+
     // IHD-56: the clock used to time each status change (SR-32: adjustable in tests).
-    private readonly TimeProvider _clock = TimeProvider.System;
+    private TimeProvider _clock = TimeProvider.System;
+
+    // SR-32: a ticket read from the database does not get a clock from its constructor, so the
+    // store gives it the application clock. Then status changes made through the API (taken,
+    // resolved, closed, On Hold) are timed with the same clock as ticket creation.
+    public void UseClock(TimeProvider clock) => _clock = clock;
 
     // IHD-91 / SR-18: checks whether a direct status change from the current status is allowed.
     public bool CanChangeStatusTo(TicketStatus newStatus) =>
@@ -148,6 +164,7 @@ public class Ticket
         EnsureNotClosed();
         EnsureCanChangeStatusTo(newStatus);
 
+        RememberWhenTaken(newStatus);
         RememberWhenResolved(newStatus);
         TrackOnHold(newStatus);
         Status = newStatus;
@@ -158,7 +175,19 @@ public class Ticket
     // or Resolved, and the IT Manager may also move an In Progress ticket to Resolved.
     // IHD-56 / SR-31: a successful change is stored in the history.
     // IHD-71 / SR-22: moving to Resolved sends an SMS to the requester through the given service.
-    public void ChangeStatus(TicketStatus newStatus, string? user, UserRole role, ISmsService? sms = null)
+    // SR-36: moving to On Hold needs a reason, so it goes through PutOnHold; here it is rejected.
+    public void ChangeStatus(TicketStatus newStatus, string? user, UserRole role, ISmsService? sms = null) =>
+        ChangeStatusChecked(newStatus, user, role, sms, onHoldReason: null);
+
+    // SR-36: the holder puts the ticket On Hold with one of the allowed reasons;
+    // the reason is shown to the requester until the ticket leaves On Hold.
+    public void PutOnHold(OnHoldReason reason, string? user, UserRole role)
+    {
+        EnsureKnownOnHoldReason(reason);
+        ChangeStatusChecked(TicketStatus.OnHold, user, role, sms: null, onHoldReason: reason);
+    }
+
+    private void ChangeStatusChecked(TicketStatus newStatus, string? user, UserRole role, ISmsService? sms, OnHoldReason? onHoldReason)
     {
         EnsureNotClosed();
         EnsureCanChangeStatusTo(newStatus);
@@ -168,7 +197,14 @@ public class Ticket
             EnsureHeldByItStaff(user, role, newStatus);
         }
 
+        if (newStatus == TicketStatus.OnHold && onHoldReason is null)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {FormatStatus(Status)}. A reason is required to put the ticket On Hold: waiting for part, waiting for user or waiting for external company.");
+        }
+
         MoveTo(newStatus, role);
+        OnHoldReason = newStatus == TicketStatus.OnHold ? onHoldReason : null;
         NotifyRequesterIfResolved(newStatus, sms);
     }
 
@@ -187,16 +223,20 @@ public class Ticket
         EnsureCanChangeStatusTo(TicketStatus.InProgress);
         EnsureAssignedTo(technician);
 
+        RememberWhenTaken(TicketStatus.InProgress);
         TrackOnHold(TicketStatus.InProgress);
         Status = TicketStatus.InProgress;
     }
 
     // IHD-51 / SR-13: IT staff take a New ticket; it gets a holder and moves to In Progress.
     // IHD-56 / SR-31: taking the ticket is stored in the history.
+    // IHD-93 / SR-13, SR-20: only a New ticket can be taken. A ticket escalated to the IT Manager
+    // has no holder but is not New; the IT Manager assigns or resolves it.
     public void Take(string staffMember, UserRole role)
     {
         EnsureItStaff(role);
         EnsureNotHeld();
+        EnsureNewForTake();
 
         AssignedTechnician = staffMember;
         MoveTo(TicketStatus.InProgress, role);
@@ -221,6 +261,37 @@ public class Ticket
         ClosedAt = _clock.GetUtcNow();
         Status = TicketStatus.Closed;
     }
+
+    // IHD-94 / SR-24, R33: a user closes a Resolved ticket; only the ticket's requester may,
+    // because closing means confirming the solution. Automatic closing (SR-27) is separate.
+    public void Close(string? user, UserRole role)
+    {
+        EnsureResolved();
+
+        if (!IsRequester(user, role))
+        {
+            throw new InvalidOperationException(
+                $"Current status: {FormatStatus(Status)}. Only the requester of the ticket can close it by confirming the solution.");
+        }
+
+        Close();
+    }
+
+    // SR-42: who sees an overdue ticket in their overdue notifications. Urgent: the IT Manager and
+    // all IT staff; Normal: only the IT Manager. The requester is never notified, and the
+    // priority is not changed.
+    public bool IsOverdueNotificationFor(UserRole role, DateTimeOffset now) =>
+        IsOverdue(now) && role switch
+        {
+            UserRole.ITManager => true,
+            UserRole.Technician => Priority == TicketPriority.Urgent,
+            _ => false
+        };
+
+    // SR-47, SR-29: the ticket was taken (moved to In Progress) within its response limit in working time.
+    public bool WasTakenWithinTarget() =>
+        TakenAt is { } takenAt
+        && BusinessCalendar.WorkingTimeBetween(CreatedAt, takenAt) <= ResponseLimit;
 
     // IHD-54 / SR-23, SR-24, SR-28: the requester answers a Resolved ticket.
     public void Answer(RequesterAnswer answer, string? user, UserRole role)
@@ -282,12 +353,23 @@ public class Ticket
     private void MoveTo(TicketStatus newStatus, UserRole role)
     {
         _history.Add(new StatusChange(Status, newStatus, role, _clock.GetUtcNow()));
+        RememberWhenTaken(newStatus);
         RememberWhenResolved(newStatus);
         TrackOnHold(newStatus);
         Status = newStatus;
     }
 
+    // SR-47: call before the status changes; only the first move from New to In Progress counts.
+    private void RememberWhenTaken(TicketStatus newStatus)
+    {
+        if (Status == TicketStatus.New && newStatus == TicketStatus.InProgress && TakenAt is null)
+        {
+            TakenAt = _clock.GetUtcNow();
+        }
+    }
+
     // IHD-73 / SR-46: call before the status changes.
+    // SR-36: leaving On Hold also removes the reason.
     private void TrackOnHold(TicketStatus newStatus)
     {
         if (newStatus == TicketStatus.OnHold)
@@ -298,6 +380,7 @@ public class Ticket
         {
             TimeOnHold += _clock.GetUtcNow() - since;
             OnHoldSince = null;
+            OnHoldReason = null;
         }
     }
 
@@ -512,6 +595,24 @@ public class Ticket
         {
             throw new InvalidOperationException(
                 $"Current status: {FormatStatus(Status)}. The ticket is already held by {AssignedTechnician}.");
+        }
+    }
+
+    private void EnsureNewForTake()
+    {
+        if (Status != TicketStatus.New)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {FormatStatus(Status)}. Only a New ticket can be taken.");
+        }
+    }
+
+    private static void EnsureKnownOnHoldReason(OnHoldReason reason)
+    {
+        if (!Enum.IsDefined(reason))
+        {
+            throw new ArgumentOutOfRangeException(nameof(reason), reason,
+                "The On Hold reason must be waiting for part, waiting for user or waiting for external company.");
         }
     }
 

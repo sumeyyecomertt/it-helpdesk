@@ -6,6 +6,7 @@ using HelpDesk.Api.Logging;
 using HelpDesk.Api.Tickets;
 using HelpDesk.Core.Dashboard;
 using HelpDesk.Core.Notifications;
+using HelpDesk.Core.Reports;
 using HelpDesk.Core.Tickets;
 using HelpDesk.Core.Users;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -209,11 +210,20 @@ tickets.MapPatch("/{id:int}/status", (int id, ChangeTicketStatusRequest request,
                     ticket.ChangeStatus(request.Status);
                 }
 
-                ticket.ChangeStatus(request.Status, user.Email, user.Role, sms);
+                // SR-36: On Hold needs a reason; without one ChangeStatus rejects the change.
+                if (request.Status == TicketStatus.OnHold && request.Reason is { } reason)
+                {
+                    ticket.PutOnHold(reason, user.Email, user.Role);
+                }
+                else
+                {
+                    ticket.ChangeStatus(request.Status, user.Email, user.Role, sms);
+                }
                 break;
 
+            // IHD-94 / SR-24: only the requester of the ticket can close it.
             case TicketStatus.Closed:
-                ticket.Close();
+                ticket.Close(user.Email, user.Role);
                 break;
 
             default:
@@ -405,6 +415,58 @@ app.MapGet("/dashboard", (ClaimsPrincipal principal, TicketStore store, TimeProv
 })
 .RequireAuthorization()
 .WithName("GetDashboard")
+.WithOpenApi();
+
+// SR-42: the overdue notifications of the logged-in user, shown on screen (the notification
+// channel is not decided yet). Urgent overdue tickets go to the IT Manager and all IT staff,
+// Normal ones only to the IT Manager; requesters get none. Uses the application clock (SR-32).
+app.MapGet("/notifications/overdue", (ClaimsPrincipal principal, TicketStore store, TimeProvider clock) =>
+{
+    var user = CurrentUser.From(principal);
+    if (user.Role == UserRole.Requester)
+    {
+        return Results.Json(
+            new { error = "Overdue notifications are only for IT staff and the IT Manager." },
+            statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    var now = clock.GetUtcNow();
+    var notifications = store.ListAll()
+        .Where(t => t.Ticket.IsOverdueNotificationFor(user.Role, now))
+        .Select(t => TicketResponse.From(t.Id, t.Ticket))
+        .ToList();
+
+    return Results.Ok(notifications);
+})
+.RequireAuthorization()
+.WithName("ListOverdueNotifications")
+.WithOpenApi();
+
+// SR-47: the management report for the IT Manager, for the days from..to (both included, Türkiye time).
+app.MapGet("/reports/management", (DateOnly? from, DateOnly? to, ClaimsPrincipal principal, TicketStore store, TimeProvider clock) =>
+{
+    var user = CurrentUser.From(principal);
+    if (user.Role != UserRole.ITManager)
+    {
+        return Results.Json(
+            new { error = "Only the IT Manager can see the management report." },
+            statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    if (from is null || to is null || to < from)
+    {
+        return Results.BadRequest(new { error = "Give the period as from=YYYY-MM-DD and to=YYYY-MM-DD, with to on or after from." });
+    }
+
+    var turkey = TimeSpan.FromHours(3);
+    var periodStart = new DateTimeOffset(from.Value.ToDateTime(TimeOnly.MinValue), turkey);
+    var periodEnd = new DateTimeOffset(to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), turkey);
+
+    var report = ManagementReport.From(store.ListAll().Select(t => t.Ticket), periodStart, periodEnd, clock.GetUtcNow());
+    return Results.Ok(ManagementReportResponse.Create(from.Value, to.Value, report));
+})
+.RequireAuthorization()
+.WithName("GetManagementReport")
 .WithOpenApi();
 
 // IHD-71 / SR-22: shows the messages stored by the simulated SMS service.

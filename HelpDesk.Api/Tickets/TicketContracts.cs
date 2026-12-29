@@ -1,4 +1,5 @@
 using HelpDesk.Core.Dashboard;
+using HelpDesk.Core.Reports;
 using HelpDesk.Core.Tickets;
 
 namespace HelpDesk.Api.Tickets;
@@ -7,8 +8,10 @@ namespace HelpDesk.Api.Tickets;
 // so the requests no longer carry a user name or a role.
 public sealed record CreateTicketRequest(string? WhatHappened, string? Where);
 
-public sealed record ChangeTicketStatusRequest(TicketStatus Status);
+// SR-36: Reason is required when Status is OnHold and ignored otherwise.
+public sealed record ChangeTicketStatusRequest(TicketStatus Status, OnHoldReason? Reason = null);
 
+// SR-36: OnHoldReason is shown while the ticket is On Hold. SR-42: Priority is shown in the overdue notifications.
 public sealed record TicketResponse(
     int Id,
     string WhatHappened,
@@ -16,11 +19,33 @@ public sealed record TicketResponse(
     TicketStatus Status,
     string? AssignedTechnician,
     DateTimeOffset CreatedAt,
-    string? Requester = null)
+    string? Requester = null,
+    OnHoldReason? OnHoldReason = null,
+    TicketPriority Priority = TicketPriority.Normal)
 {
     public static TicketResponse From(int id, Ticket ticket) =>
         new(id, ticket.WhatHappened, ticket.Where, ticket.Status, ticket.AssignedTechnician, ticket.CreatedAt,
-            ticket.Requester);
+            ticket.Requester, ticket.OnHoldReason, ticket.Priority);
+}
+
+// SR-47: the management report for the days From to To (both included, Türkiye time).
+public sealed record ManagementReportResponse(
+    DateOnly From,
+    DateOnly To,
+    int Opened,
+    int Closed,
+    int ClosedConfirmedByRequester,
+    int ClosedAutomatically,
+    int TakenWithinTarget,
+    int TakenCounted,
+    double? ShareTakenWithinTarget,
+    IReadOnlyDictionary<TicketType, int> OpenedByType,
+    int OpenedWithoutType)
+{
+    public static ManagementReportResponse Create(DateOnly from, DateOnly to, ManagementReport report) =>
+        new(from, to, report.Opened, report.Closed, report.ClosedConfirmedByRequester, report.ClosedAutomatically,
+            report.TakenWithinTarget, report.TakenCounted, report.ShareTakenWithinTarget, report.OpenedByType,
+            report.OpenedWithoutType);
 }
 
 // IHD-58 / SR-23: the requester's answer to a Resolved ticket.

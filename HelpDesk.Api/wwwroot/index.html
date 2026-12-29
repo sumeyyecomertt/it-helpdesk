@@ -14,7 +14,12 @@
     section { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
     h2 { margin: 0 0 12px; font-size: 17px; }
     label { display: block; margin: 8px 0 4px; font-weight: 600; }
-    input, textarea { width: 100%; padding: 10px; font-size: 16px; border: 1px solid #c1c7d0; border-radius: 6px; }
+    input, textarea, select { width: 100%; padding: 10px; font-size: 16px; border: 1px solid #c1c7d0; border-radius: 6px; background: #fff; }
+    .hint { margin: 2px 0 6px; color: #5e6c84; font-size: 14px; }
+    .hold { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+    .hold select { flex: 1; }
+    .hold button { margin: 0; }
+    .numbers p { margin: 4px 0; }
     button { padding: 10px 14px; margin: 8px 8px 0 0; font-size: 15px; border: 0; border-radius: 6px; background: #0052cc; color: #fff; cursor: pointer; }
     button.secondary { background: #dfe1e6; color: #172b4d; }
     header button { margin: 0; background: #fff; color: #0052cc; }
@@ -54,10 +59,15 @@
       <section>
         <h2>Report a problem</h2>
         <form id="create-form">
+          <!-- NFR-01 follow-up (IHD-79): a short hint and an example for each field. -->
           <label for="what">What happened?</label>
-          <textarea id="what" rows="3" required></textarea>
+          <p class="hint" id="what-hint">Describe the problem in your own words.</p>
+          <textarea id="what" rows="3" required aria-describedby="what-hint"
+                    placeholder="e.g. The printer does not print and shows a paper jam error."></textarea>
           <label for="where">Where?</label>
-          <input id="where" required>
+          <p class="hint" id="where-hint">Site and place: head office, warehouse 1 or warehouse 2, plus floor, line or desk.</p>
+          <input id="where" required aria-describedby="where-hint"
+                 placeholder="e.g. Head office, 2nd floor, desk 14">
           <button type="submit">Send ticket</button>
         </form>
       </section>
@@ -69,15 +79,37 @@
     </div>
 
     <!-- IT staff and IT Manager: see open tickets, take them and change their status. -->
-    <section id="staff-view" class="hidden">
-      <h2>Open tickets</h2>
-      <button class="secondary" type="button" data-refresh>Refresh</button>
-      <div id="open-tickets"></div>
-    </section>
+    <div id="staff-view" class="hidden">
+      <!-- SR-42: overdue notifications, shown on screen. -->
+      <section>
+        <h2>Overdue notifications</h2>
+        <div id="overdue-notifications"></div>
+      </section>
+      <section>
+        <h2>Open tickets</h2>
+        <button class="secondary" type="button" data-refresh>Refresh</button>
+        <div id="open-tickets"></div>
+      </section>
+      <!-- SR-47: management report for a chosen period, IT Manager only. -->
+      <section id="report-view" class="hidden">
+        <h2>Management report</h2>
+        <form id="report-form">
+          <label for="report-from">From</label>
+          <input id="report-from" type="date" required>
+          <label for="report-to">To</label>
+          <input id="report-to" type="date" required>
+          <button type="submit">Show report</button>
+        </form>
+        <div id="report-result" class="numbers"></div>
+      </section>
+    </div>
   </main>
 
   <script>
     const statusNames = { New: "New", InProgress: "In Progress", OnHold: "On Hold", Resolved: "Resolved", Closed: "Closed" };
+    // SR-36: the On Hold reasons, shown to IT staff when putting a ticket On Hold and to the requester.
+    const holdReasons = { WaitingForPart: "Waiting for part", WaitingForUser: "Waiting for user", WaitingForExternalCompany: "Waiting for external company" };
+    const typeNames = { Password: "Password", Printer: "Printer", Network: "Network", Hardware: "Hardware", Software: "Software", NewEmployeeRequest: "New employee request", Other: "Other" };
     let me = null;
 
     // Calls the API; the login cookie is sent automatically by the browser.
@@ -126,7 +158,38 @@
         el("p", `Where: ${ticket.where}`, "muted"),
         el("p", `Held by: ${ticket.assignedTechnician || "nobody yet"}`, "muted"),
         el("p", `Created: ${new Date(ticket.createdAt).toLocaleString()}`, "muted"));
+      if (ticket.status === "OnHold" && ticket.onHoldReason) {
+        card.append(el("p", `On hold: ${holdReasons[ticket.onHoldReason] || ticket.onHoldReason}`));
+      }
       return card;
+    }
+
+    // SR-36: the holder chooses a reason before putting the ticket On Hold.
+    function holdControl(ticket) {
+      const box = el("div", undefined, "hold");
+      const select = el("select");
+      select.setAttribute("aria-label", `On Hold reason for ticket ${ticket.id}`);
+      for (const [value, text] of Object.entries(holdReasons)) {
+        const option = el("option", text);
+        option.value = value;
+        select.append(option);
+      }
+      box.append(select, actionButton("On Hold", () =>
+        api("PATCH", `/tickets/${ticket.id}/status`, { status: "OnHold", reason: select.value }), true));
+      return box;
+    }
+
+    // SR-42: overdue tickets for the logged-in IT user (Urgent: IT Manager and IT staff; Normal: IT Manager).
+    async function loadOverdueNotifications() {
+      const list = document.getElementById("overdue-notifications");
+      const tickets = await api("GET", "/notifications/overdue");
+      list.replaceChildren();
+      if (tickets.length === 0) list.append(el("p", "No overdue tickets.", "muted"));
+      for (const ticket of tickets) {
+        const card = ticketCard(ticket);
+        card.prepend(el("p", `Overdue – ${ticket.priority} ticket not taken in time`, "status"));
+        list.append(card);
+      }
     }
 
     function actionButton(text, onClick, secondary) {
@@ -182,7 +245,7 @@
           card.append(actionButton("Take", () => api("POST", `/tickets/${ticket.id}/take`)));
         }
         if (isStaff && heldByMe && ticket.status === "InProgress") {
-          card.append(actionButton("Resolved", setStatus("Resolved")), actionButton("On Hold", setStatus("OnHold"), true));
+          card.append(actionButton("Resolved", setStatus("Resolved")), holdControl(ticket));
         }
         if (isStaff && heldByMe && ticket.status === "OnHold") {
           card.append(actionButton("Continue work", setStatus("InProgress")));
@@ -194,10 +257,34 @@
       }
     }
 
+    // SR-47: the management report for the chosen days (both included).
+    async function loadReport(from, to) {
+      const result = document.getElementById("report-result");
+      const report = await api("GET", `/reports/management?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+      const share = report.shareTakenWithinTarget === null
+        ? "no tickets with a known result"
+        : `${Math.round(report.shareTakenWithinTarget * 100)}% (${report.takenWithinTarget} of ${report.takenCounted})`;
+      const byType = Object.entries(report.openedByType)
+        .map(([type, count]) => `${typeNames[type] || type}: ${count}`);
+      if (report.openedWithoutType > 0) byType.push(`No type set: ${report.openedWithoutType}`);
+      result.replaceChildren(
+        el("p", `Period: ${report.from} to ${report.to}`, "muted"),
+        el("p", `Tickets opened: ${report.opened}`),
+        el("p", `Tickets closed: ${report.closed}`),
+        el("p", `– confirmed by requester: ${report.closedConfirmedByRequester}`),
+        el("p", `– closed automatically: ${report.closedAutomatically}`),
+        el("p", `Taken within target time: ${share}`),
+        el("p", `Opened by type: ${byType.length ? byType.join(", ") : "none"}`));
+    }
+
     async function refresh() {
       if (!me) return;
-      if (me.role === "Requester") await loadMyTickets();
-      else await loadOpenTickets();
+      if (me.role === "Requester") {
+        await loadMyTickets();
+      } else {
+        await loadOverdueNotifications();
+        await loadOpenTickets();
+      }
     }
 
     function showView() {
@@ -205,6 +292,7 @@
       document.getElementById("logout").classList.toggle("hidden", me === null);
       document.getElementById("requester-view").classList.toggle("hidden", !me || me.role !== "Requester");
       document.getElementById("staff-view").classList.toggle("hidden", !me || me.role === "Requester");
+      document.getElementById("report-view").classList.toggle("hidden", !me || me.role !== "ITManager");
     }
 
     async function start() {
@@ -256,6 +344,16 @@
         event.target.reset();
         showMessage(`Ticket #${ticket.id} was created.`, "ok");
         await refresh();
+      } catch (error) {
+        showMessage(error.message, "error");
+      }
+    });
+
+    document.getElementById("report-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      clearMessage();
+      try {
+        await loadReport(document.getElementById("report-from").value, document.getElementById("report-to").value);
       } catch (error) {
         showMessage(error.message, "error");
       }

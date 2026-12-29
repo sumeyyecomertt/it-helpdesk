@@ -34,7 +34,7 @@ public class TicketStatusHistoryTests
         var ticket = CreateTicketHeldBy("Selin", clock);
         clock.Advance(TimeSpan.FromMinutes(30));
 
-        ticket.ChangeStatus(TicketStatus.OnHold, "Selin", UserRole.Technician);
+        ticket.PutOnHold(OnHoldReason.WaitingForPart, "Selin", UserRole.Technician);
 
         Assert.Equal(2, ticket.History.Count);
         Assert.Equal(
@@ -63,7 +63,7 @@ public class TicketStatusHistoryTests
         var clock = new ManualClock(Start);
         var ticket = CreateTicketHeldBy("Selin", clock);
         clock.Advance(TimeSpan.FromHours(1));
-        ticket.ChangeStatus(TicketStatus.OnHold, "Selin", UserRole.Technician);
+        ticket.PutOnHold(OnHoldReason.WaitingForPart, "Selin", UserRole.Technician);
         clock.Advance(TimeSpan.FromHours(2));
         ticket.ChangeStatus(TicketStatus.InProgress, "Selin", UserRole.Technician);
 

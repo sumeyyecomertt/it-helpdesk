@@ -41,6 +41,10 @@ public sealed class HelpDeskDbContext : DbContext
         // IHD-58: the requester is stored so that each requester can list their own tickets (SR-10).
         ticket.Property(t => t.Requester);
 
+        // SR-36: the On Hold reason is stored by name, like the status.
+        // SR-47: TakenAt and ClosedAutomatically are stored by convention (public get, private set).
+        ticket.Property(t => t.OnHoldReason).HasConversion<string>();
+
         // IHD-56: the status history is not stored in the database yet.
         ticket.Ignore(t => t.History);
         
