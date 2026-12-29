@@ -70,7 +70,7 @@ public class TicketResolvedSmsTests
         var sms = new SimulatedSmsService();
         var ticket = CreateTicketHeldBy("Selin", requester: "Deniz");
 
-        ticket.ChangeStatus(TicketStatus.OnHold, "Selin", UserRole.Technician, sms);
+        ticket.PutOnHold(OnHoldReason.WaitingForPart, "Selin", UserRole.Technician);
 
         Assert.Empty(sms.Messages);
     }

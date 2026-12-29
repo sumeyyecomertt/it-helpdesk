@@ -154,7 +154,7 @@ public class TicketEndpointsTests : IClassFixture<HelpDeskApiFactory>
         var ticket = await CreateTicket(kaan, "Label printer jam", "Warehouse 3");
         await Take(mert, ticket.Id);
 
-        var onHold = await ChangeStatus(mert, ticket.Id, "OnHold");
+        var onHold = await PutOnHold(mert, ticket.Id, "WaitingForPart");
         Assert.Equal(HttpStatusCode.OK, onHold.StatusCode);
 
         var response = await ChangeStatus(mert, ticket.Id, "Resolved");
@@ -290,6 +290,41 @@ public class TicketEndpointsTests : IClassFixture<HelpDeskApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, mine.StatusCode);
     }
 
+    // SR-36: On Hold without a reason is rejected and the ticket stays In Progress.
+    [Fact]
+    public async Task PatchStatus_OnHoldWithoutReason_IsRejectedAndStaysInProgress()
+    {
+        var gamze = await Requester("Gamze");
+        var emre = await Staff("Emre");
+        var ticket = await CreateTicket(gamze, "Scanner cable broken", "Warehouse 2");
+        await Take(emre, ticket.Id);
+
+        var response = await ChangeStatus(emre, ticket.Id, "OnHold");
+        var body = await response.Content.ReadAsStringAsync();
+        var stored = _factory.ReadStoredTicket(ticket.Id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("A reason is required", body);
+        Assert.Equal(TicketStatus.InProgress, stored!.Status);
+    }
+
+    // SR-36: the holder puts the ticket On Hold with a reason; the requester sees the reason.
+    [Fact]
+    public async Task PatchStatus_OnHoldWithReason_RequesterSeesTheReason()
+    {
+        var irmak = await Requester("Irmak");
+        var sarp = await Staff("Sarp");
+        var ticket = await CreateTicket(irmak, "Laptop screen cracked", "Head office, desk 14");
+        await Take(sarp, ticket.Id);
+
+        var response = await PutOnHold(sarp, ticket.Id, "WaitingForPart");
+        var seen = await irmak.GetFromJsonAsync<TicketResponse>($"/tickets/{ticket.Id}", Json);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(TicketStatus.OnHold, seen!.Status);
+        Assert.Equal(OnHoldReason.WaitingForPart, seen.OnHoldReason);
+    }
+
     // IHD-94 / SR-24, R33: another user cannot close a Resolved ticket; it stays Resolved.
     [Theory]
     [InlineData(UserRole.Requester)]
@@ -348,6 +383,9 @@ public class TicketEndpointsTests : IClassFixture<HelpDeskApiFactory>
         Assert.Equal(TicketStatus.Closed, stored!.Status);
         Assert.Null(stored.AssignedTechnician);
     }
+
+    private static Task<HttpResponseMessage> PutOnHold(HttpClient user, int id, string reason) =>
+        user.PatchAsJsonAsync($"/tickets/{id}/status", new { status = "OnHold", reason }, Json);
 
     private Task<HttpClient> Requester(string name) => _factory.LoginAsync(name, UserRole.Requester);
 

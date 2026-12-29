@@ -32,7 +32,7 @@ public class DashboardAverageTests
     {
         var ticket = TakenTicket();
         Wait(1);
-        ticket.ChangeStatus(TicketStatus.OnHold, "selin", UserRole.Technician);
+        ticket.PutOnHold(OnHoldReason.WaitingForPart, "selin", UserRole.Technician);
         Wait(3);
         ticket.ChangeStatus(TicketStatus.InProgress, "selin", UserRole.Technician);
         Wait(1);

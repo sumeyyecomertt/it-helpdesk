@@ -29,6 +29,7 @@ public class TicketCloseTests
         ticket.Close("Ayse", UserRole.Requester);
 
         Assert.Equal(TicketStatus.Closed, ticket.Status);
+        Assert.False(ticket.ClosedAutomatically);
     }
 
     [Theory]

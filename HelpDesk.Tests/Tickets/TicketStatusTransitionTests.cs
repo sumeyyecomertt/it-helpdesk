@@ -72,7 +72,7 @@ public class TicketStatusTransitionTests
     public void OnHoldTicket_DisallowedTransition_IsRejectedWithAllowedNextStatusesAndNoNewHistory(TicketStatus target)
     {
         var ticket = CreateHeldInProgressTicket("Selin");
-        ticket.ChangeStatus(TicketStatus.OnHold, "Selin", UserRole.Technician);
+        ticket.PutOnHold(OnHoldReason.WaitingForPart, "Selin", UserRole.Technician);
 
         var error = Record.Exception(() => ticket.ChangeStatus(target, "Selin", UserRole.Technician));
 
