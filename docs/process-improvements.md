@@ -50,6 +50,63 @@ Sprint 2 tasks checked against the Jira history and the merge commits in `main` 
 
 **Result: partly effective.** Every checked task went through In Review and no task stayed in Done without a merged pull request, but the move to Done was still sometimes made before the merge. Follow-up: action A2 in the [Sprint 2 Retrospective](meetings/sprint-2-retrospective.md).
 
-## Improvement 2
+## Improvement 2 – Fixed merge order
 
-Decided at the Sprint 2 Retrospective: action A2, a fixed merge order (update branch → green CI → approve → merge → Done). Before-and-after evidence will be added during Sprint 3 (Jira task IHD-84).
+| Item | Detail |
+| --- | --- |
+| Source | Sprint 2 Retrospective, action A2 ([sprint-2-retrospective.md](meetings/sprint-2-retrospective.md)) |
+| Jira task | [IHD-84](https://salihasumeyyecomert.atlassian.net/browse/IHD-84) |
+| Owner | Saliha Sümeyye Cömert (Scrum Master) |
+| Change made | 18 December 2026, agreed at the Sprint 2 Retrospective and applied from the start of Sprint 3 |
+
+### Before
+
+In Sprint 2, many pull requests were open at the same time and were merged at the end of the Sprint (15–18 December). Two problems followed:
+
+- **Approvals were lost.** The `main` protection dismisses an approval when the branch changes. On [PR #60](https://github.com/sumeyyecomertt/it-helpdesk/pull/60) (IHD-60) three approvals were dismissed with "The merge-base changed after approval" after the branch was updated with `main`, and the pull request had to be approved again before it could be merged.
+- **Done before merge.** Even after Improvement 1, [IHD-56](https://salihasumeyyecomert.atlassian.net/browse/IHD-56) and [IHD-57](https://salihasumeyyecomert.atlassian.net/browse/IHD-57) were moved to Done 30 and 4 minutes before their pull requests were merged (see the table in Improvement 1).
+
+### Change
+
+A fixed order for finishing every task, announced at the Sprint 2 Retrospective:
+
+1. The author updates the branch with `main` (if needed).
+2. The author waits for green CI.
+3. The reviewer approves.
+4. The author merges **right away**, without updating the branch again.
+5. Only then the task is moved to Done in Jira.
+
+### After
+
+Sprint 3 tasks with a pull request, checked against the Jira history and the merge commits in `main` (Istanbul time, 19–28 December 2026). "–" means the task was not moved through In Review.
+
+| Task | Moved to In Review | PR merged | Moved to Done | Done after merge? |
+| --- | --- | --- | --- | --- |
+| [IHD-69](https://salihasumeyyecomert.atlassian.net/browse/IHD-69) | – | [#69](https://github.com/sumeyyecomertt/it-helpdesk/pull/69), 22 Dec 19:14 | 22 Dec 19:16 | Yes |
+| [IHD-70](https://salihasumeyyecomert.atlassian.net/browse/IHD-70) | 22 Dec 21:43 | [#70](https://github.com/sumeyyecomertt/it-helpdesk/pull/70), 22 Dec 22:20 | 22 Dec 22:20 | Yes |
+| [IHD-71](https://salihasumeyyecomert.atlassian.net/browse/IHD-71) | 23 Dec 11:38 | [#71](https://github.com/sumeyyecomertt/it-helpdesk/pull/71), 23 Dec 11:42 | 23 Dec 11:42 | Yes |
+| [IHD-72](https://salihasumeyyecomert.atlassian.net/browse/IHD-72) | 23 Dec 12:33 | [#72](https://github.com/sumeyyecomertt/it-helpdesk/pull/72), 24 Dec 01:42 | 24 Dec 01:42 | Yes |
+| [IHD-73](https://salihasumeyyecomert.atlassian.net/browse/IHD-73) | – | [#73](https://github.com/sumeyyecomertt/it-helpdesk/pull/73), 25 Dec 14:03 | 25 Dec 14:09 | Yes |
+| [IHD-74](https://salihasumeyyecomert.atlassian.net/browse/IHD-74) | – | [#74](https://github.com/sumeyyecomertt/it-helpdesk/pull/74), 25 Dec 17:30 | 25 Dec 17:30 | Yes |
+| [IHD-75](https://salihasumeyyecomert.atlassian.net/browse/IHD-75) | 25 Dec 17:56 | [#77](https://github.com/sumeyyecomertt/it-helpdesk/pull/77), 25 Dec 17:55 | 25 Dec 17:56 | Yes |
+| [IHD-76](https://salihasumeyyecomert.atlassian.net/browse/IHD-76) | – | [#78](https://github.com/sumeyyecomertt/it-helpdesk/pull/78), 25 Dec 18:42 | 25 Dec 18:43 | Yes |
+| [IHD-77](https://salihasumeyyecomert.atlassian.net/browse/IHD-77) | – | [#79](https://github.com/sumeyyecomertt/it-helpdesk/pull/79), 27 Dec 15:13 | 27 Dec 15:17 | Yes |
+| [IHD-82](https://salihasumeyyecomert.atlassian.net/browse/IHD-82) | – | [#80](https://github.com/sumeyyecomertt/it-helpdesk/pull/80), 27 Dec 15:54 | 27 Dec 15:59 | Yes |
+| [IHD-78](https://salihasumeyyecomert.atlassian.net/browse/IHD-78) | 27 Dec 13:55 | [#82](https://github.com/sumeyyecomertt/it-helpdesk/pull/82), 27 Dec 16:17 | 27 Dec 16:17 | Yes |
+| [IHD-79](https://salihasumeyyecomert.atlassian.net/browse/IHD-79) | – | [#84](https://github.com/sumeyyecomertt/it-helpdesk/pull/84), 27 Dec 19:16 | 27 Dec 19:16 | Yes |
+| [IHD-80](https://salihasumeyyecomert.atlassian.net/browse/IHD-80) | – | [#85](https://github.com/sumeyyecomertt/it-helpdesk/pull/85), 27 Dec 21:10 | 27 Dec 21:11 | Yes |
+| [IHD-81](https://salihasumeyyecomert.atlassian.net/browse/IHD-81) | 27 Dec 15:44 | [#83](https://github.com/sumeyyecomertt/it-helpdesk/pull/83), 27 Dec 21:12 | 27 Dec 21:12 | Yes |
+| [IHD-83](https://salihasumeyyecomert.atlassian.net/browse/IHD-83) | – | [#86](https://github.com/sumeyyecomertt/it-helpdesk/pull/86), 28 Dec 11:06 | 28 Dec 11:06 | Yes |
+
+**Measures:**
+
+| Measure | Sprint 2 | Sprint 3 |
+| --- | --- | --- |
+| Tasks moved to Done before their pull request was merged | 2 of 7 checked (IHD-56, IHD-57) | 0 of 15 |
+| Branch updates with `main` after a pull request was opened (merge commits "Merge branch 'main' into …") | 1 (PR #60, which then lost its approvals) | 0 |
+
+Source: `git log --merges` on `main` and the status history of each Jira task.
+
+**Result: effective.** Every Sprint 3 task was moved to Done in the same minute as its merge or a few minutes after it, and no pull request branch was updated with `main` after it was opened, so no approval was dismissed for that reason.
+
+**Remaining issue:** 9 of the 15 tasks went straight from To Do or In Progress to Done without passing through In Review (marked "–" above). The rule "merge first, then Done" was followed, but the In Review column from Improvement 1 was skipped when the review was quick. This will be raised at the Sprint 3 Retrospective (IHD-90).
