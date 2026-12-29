@@ -8,10 +8,10 @@
 | Source of truth | `docs/rules/ticket-status-rules.md` (v1.1), `docs/requirements/requirements.md` (`SR-13`–`SR-46`), `requirements_review_with_the_client.md` (`IHD-32`) |
 
 > **Final code (release v1.0.0, IHD-85):** this file defines the agreed target rules. The code implements them except for the parts below; details are in [traceability.md](traceability.md).
-> - **Not in the code:** `Cancelled` and cancelling (`SR-38`), direct closing by the IT Manager or deputy (`SR-40`, `SR-41`), the hold reason (`SR-36`), the automatic return from `On Hold` (`SR-37`), the explanation for `Not solved` (`SR-25`), the closing reminder (`SR-44`), a closing period that can be changed without code (`SR-27`).
+> - **Not in the code:** `Cancelled` and cancelling (`SR-38`), direct closing by the IT Manager or deputy (`SR-40`, `SR-41`), the automatic return from `On Hold` (`SR-37`), the explanation for `Not solved` (`SR-25`), the closing reminder (`SR-44`), a closing period that can be changed without code (`SR-27`), overdue notifications by SMS or to a deputy (`SR-42`; they are on screen only).
 > - **History (`SR-31`):** in memory only, without the user, and not for reopening or closing.
 > - **Holder set by the IT Manager:** a `New` ticket that was assigned (`SR-16`) stays `New` until its holder starts work.
-> - **Deviations D1 and D2:** a ticket without a holder can be taken in any status, and any logged-in user can close a `Resolved` ticket through the status endpoint.
+> - **Deviations D1 and D2 (fixed, IHD-93 and IHD-94):** only a `New` ticket can be taken, and only the ticket's requester can close a `Resolved` ticket.
 
 ## 1. Scope and Conditions
 

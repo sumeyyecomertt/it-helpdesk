@@ -41,7 +41,7 @@ This SRS describes what the IT Help Desk system must do and how well it must do 
 
 Aydın Lojistik A.Ş. (simulated client) has about 200 employees and a four-person IT team. Today IT problems are reported by phone, email, WhatsApp and in person; requests get lost or are handled twice, requesters cannot see progress, and the IT Manager has no overview of the workload ([proposal.md](proposal.md), [interview-notes.md](elicitation/interview-notes.md) F1–F2).
 
-The system is a web-based help desk. Employees report IT problems and follow their tickets, IT staff take and resolve tickets under agreed status rules, and the IT Manager reassigns work and sees overdue and escalated tickets.
+The system is a web-based help desk. Employees report IT problems and follow their tickets, IT staff take and resolve tickets under agreed status rules, and the IT Manager reassigns work, sees overdue and escalated tickets and gets the numbers for management.
 
 This version describes both the agreed requirements and what release v1.0.0 really does. Where they differ, [section 6.1](#61-state-in-release-v100) says so.
 
@@ -63,7 +63,7 @@ This version describes both the agreed requirements and what release v1.0.0 real
 
 ### 2.1 In scope (first version, MVP)
 
-The MVP was decided in Sprint 2 Planning ([sprint-2-planning.md](meetings/sprint-2-planning.md), change request CR-01): **every Must requirement plus SR-47**. This is the agreed scope; not all of it was finished ([section 6.1](#61-state-in-release-v100)).
+The MVP was decided in Sprint 2 Planning ([sprint-2-planning.md](meetings/sprint-2-planning.md), change request CR-01): **every Must requirement plus SR-47**. This is the agreed scope; some requirements are only partly finished ([section 6.1](#61-state-in-release-v100)).
 
 | Area | Requirements |
 |---|---|
@@ -138,7 +138,7 @@ The full rows, with statement, rationale and dependencies, are in [requirements.
 | UR-07 | The IT team is warned when a ticket is not taken in time | User, functional | Q13, Q14; F10, F11; R2 | Must | Proposed | Demo |
 | UR-08 | The IT Manager gets three numbers for senior management | User, functional | Q2, Q15; F12; R18 | Must (R18) | Proposed | Demo |
 
-UR-08 is Must because the Product Owner decided R18 in the requirements review. Its system requirement, SR-47, is not implemented in v1.0.0.
+UR-08 is Must because the Product Owner decided R18 in the requirements review. Its system requirement, SR-47, is implemented (`GET /reports/management`).
 
 ---
 
@@ -166,9 +166,9 @@ Related detail:
 
 | State | Requirements |
 |---|---|
-| **Implemented** | SR-01 – SR-04, SR-06, SR-08, SR-10, SR-14, SR-15, SR-19, SR-21 – SR-24, SR-26, SR-28 – SR-30 (MVP part), SR-34, SR-35, SR-46 |
-| **Partly implemented** | SR-05, SR-07, SR-09, SR-11 – SR-13, SR-16 – SR-18, SR-20, SR-25, SR-27, SR-31 – SR-33 |
-| **In the MVP, not implemented** | SR-36, SR-42, SR-47 (need a Product Owner decision) |
+| **Implemented** | SR-01 – SR-04, SR-06, SR-08, SR-10, SR-13 – SR-15, SR-19 – SR-24, SR-26, SR-28 – SR-30 (SR-30: MVP part), SR-32, SR-34 – SR-36, SR-46, SR-47 |
+| **Partly implemented** | SR-05, SR-07, SR-09, SR-11, SR-12, SR-16 – SR-18, SR-25, SR-27, SR-31, SR-33, SR-42 |
+| **In the MVP, not implemented** | None. SR-36, SR-42 and SR-47 were added after the client decisions of 29 December 2026. |
 | **Deferred (CR-01)** | SR-37 – SR-41, SR-43 – SR-45 |
 
 What is missing in the partly implemented requirements:
@@ -176,18 +176,17 @@ What is missing in the partly implemented requirements:
 | ID | In v1.0.0 | Missing |
 |---|---|---|
 | SR-05 | "What happened" and "where" as free text | Priority and asset tag; photo (deferred) |
-| SR-07, SR-11, SR-12 | Priority and type rules in `HelpDesk.Core`, with unit tests | API and web page, so in the running system every ticket is Normal and has no type |
-| SR-09 | Status and holder of each ticket | IT notes, hold reason, last update time |
-| SR-13, SR-18, SR-20 | Taking, the allowed transitions and the final status Closed | A status check when a ticket without a holder is taken (deviation D1) |
+| SR-07, SR-11, SR-12 | Priority and type rules in `HelpDesk.Core`, with unit tests | API and web page, so in the running system every ticket is Normal and has no type. Urgent overdue notifications (SR-42) and numbers per type (SR-47) can therefore not be shown in a live demo |
+| SR-09 | Status, holder and hold reason of each ticket | IT notes, last update time |
 | SR-16 | The IT Manager assigns and reassigns | Notes, holder history, a check that the new holder is IT staff |
-| SR-17 | Five statuses | Cancelled |
+| SR-17, SR-18 | Five statuses and the transitions between them | Cancelled and direct closing by the IT Manager (deferred, SR-38, SR-40) |
 | SR-25 | Reopening with the same holder and the reopen count | The required explanation |
 | SR-27 | Automatic closing after 2 business days | Changing the period without changing code |
 | SR-31 | Taking and status changes by IT, in memory | The user, other changes, storage in the database |
-| SR-32 | One clock for creation, deadlines and automatic closing | The same clock when a stored ticket changes status |
 | SR-33 | All dashboard sections in `GET /dashboard` | A web page |
+| SR-42 | Overdue tickets on screen: Urgent for the IT Manager and all IT staff, Normal for the IT Manager | Another channel than the screen; the deputy (SR-41, deferred) |
 
-The deviations D1 and D2 are described in [traceability.md](requirements/traceability.md#deviations-between-the-code-and-the-rules).
+Two deviations from the rules, D1 and D2, were found in the final check and fixed; see [traceability.md](requirements/traceability.md#deviations-between-the-code-and-the-rules).
 
 ---
 
@@ -195,7 +194,7 @@ The deviations D1 and D2 are described in [traceability.md](requirements/traceab
 
 ### 7.1 User interface
 
-- Web interface in a browser, usable on a mobile phone browser (SR-04, UR-01). It is one start page (`HelpDesk.Api/wwwroot/index.html`, IHD-74): log in; requesters report a problem, see their tickets and answer a Resolved ticket; IT staff see open tickets, take them and change the status of tickets they hold; the IT Manager sees open tickets and can resolve them.
+- Web interface in a browser, usable on a mobile phone browser (SR-04, UR-01). It is one start page (`HelpDesk.Api/wwwroot/index.html`, IHD-74): log in; requesters report a problem, see their tickets and answer a Resolved ticket; IT staff see open tickets, take them, change the status of tickets they hold (with a reason for On Hold, SR-36) and see overdue notifications (SR-42); the IT Manager sees open tickets and overdue notifications, can resolve tickets and can show the management report for a chosen period (SR-47).
 - Registration, reassigning, the dashboard and the simulated SMS list have no web page. They are used through the API (Swagger).
 - Interface language: **English** in the first version (R24, decided by the Product Owner; the client's request for Turkish is recorded as a change request candidate).
 - The dashboard data is returned in one response, in the order of SR-33 (NFR-07 deferred).
@@ -212,7 +211,7 @@ The API is documented with Swagger (`/swagger`) when the API runs ([README.md �
 | `GET /auth/me` | The logged-in user and role | SR-03 |
 | `POST /tickets` | Create a ticket from "what happened" and "where" | SR-05, SR-06, SR-08 |
 | `GET /tickets/{id}` | Read a ticket; a requester can read only their own | SR-09, SR-10 |
-| `PATCH /tickets/{id}/status` | Change ticket status | SR-17 – SR-21 (FS-01) |
+| `PATCH /tickets/{id}/status` | Change ticket status; On Hold needs a reason | SR-17 – SR-21, SR-24, SR-36 (FS-01) |
 | `POST /tickets/{id}/take` | IT staff take a ticket | SR-13, SR-14 |
 | `POST /tickets/{id}/answer` | Requester answers a Resolved ticket | SR-23 – SR-28 (FS-02) |
 | `GET /tickets/mine` | Requester's own tickets | SR-09, SR-10 |
@@ -220,6 +219,8 @@ The API is documented with Swagger (`/swagger`) when the API runs ([README.md �
 | `GET /tickets/open` | All tickets that are not Closed, for IT staff and the IT Manager | SR-13 |
 | `POST /tickets/{id}/reassign` | IT Manager assigns or reassigns a ticket | SR-16 |
 | `GET /dashboard` | Dashboard numbers, overdue and flagged tickets, for IT staff and the IT Manager | SR-33 – SR-35 |
+| `GET /notifications/overdue` | Overdue tickets the logged-in IT staff member or IT Manager is notified about; not for requesters | SR-42 |
+| `GET /reports/management?from=&to=` | Numbers for a chosen period, IT Manager only | SR-47 |
 | `GET /notifications/sms` | Messages stored by the simulated SMS service; a requester sees only their own | SR-22 |
 
 ### 7.3 Other interfaces
@@ -297,18 +298,18 @@ These requirements describe **how the team develops the product**, not features 
 |---|---|
 | Function | Change the status of an existing ticket. |
 | Description | An IT staff member moves a ticket to the next status in the workflow. Only allowed transitions by an allowed role succeed; every other request is rejected without changing the ticket. |
-| Inputs | Ticket number; requested status (New, In Progress, On Hold, Resolved, Closed); user and role from the login. The hold reason (SR-36) is not implemented. |
-| Source of inputs | IT staff through the user interface (`PATCH /tickets/{id}/status`). |
-| Outputs | The updated ticket (number, status, holder); on rejection, an error message. |
+| Inputs | Ticket number; requested status (New, In Progress, On Hold, Resolved, Closed); for On Hold a hold reason (waiting for part, waiting for user or waiting for external company, SR-36); user and role from the login. |
+| Source of inputs | IT staff or the IT Manager through the user interface; the requester, for Closed only, through the API (`PATCH /tickets/{id}/status`). |
+| Outputs | The updated ticket (number, status, holder, hold reason); on rejection, an error message. |
 | Destination | The user who made the request; the ticket history in memory (SR-31). |
-| Action | Check the transition against the allowed list (SR-18) and the role (SR-21). If allowed, set the new status and record the change. Otherwise reject. |
+| Action | Check the transition against the allowed list (SR-18), the role (SR-21) and, for On Hold, the reason (SR-36). If allowed, set the new status and record the change. Otherwise reject. |
 | Requires | The ticket exists. The user is logged in with a role (SR-03). |
-| Pre-condition | The ticket is not Closed (SR-20). For In Progress, On Hold and Resolved, the user holds the ticket; the IT Manager may also move it to Resolved (SR-21). The requested transition is in SR-18. |
-| Post-condition | The ticket has the requested status. A history entry in memory records old status, new status, role and time (SR-31). When the new status is Resolved, a simulated SMS is created for the requester (SR-22). |
-| Error outcomes | **E1** – Ticket not found: error, nothing changes. **E2** – Transition not in SR-18 (for example New → Resolved, On Hold → Closed): rejected, status unchanged, message states the current status and the allowed next statuses (SR-19). **E3** – User does not hold the ticket: rejected, status unchanged (SR-21). **E4** – Ticket Closed: rejected with "Current status: Closed. Allowed next statuses: none." (SR-20). **E5** – On Hold without a hold reason: accepted in v1.0.0, because SR-36 is not implemented. In every error case no history entry is written (SR-31). |
+| Pre-condition | The ticket is not Closed (SR-20). For In Progress, On Hold and Resolved, the user holds the ticket; the IT Manager may also move it to Resolved (SR-21). For Closed, the user is the ticket's requester (SR-24). The requested transition is in SR-18. |
+| Post-condition | The ticket has the requested status. A history entry in memory records old status, new status, role and time (SR-31). The hold reason is stored while the ticket is On Hold and removed when it leaves On Hold (SR-36). When the new status is Resolved, a simulated SMS is created for the requester (SR-22). |
+| Error outcomes | **E1** – Ticket not found: error, nothing changes. **E2** – Transition not in SR-18 (for example New → Resolved, On Hold → Closed): rejected, status unchanged, message states the current status and the allowed next statuses (SR-19). **E3** – User does not hold the ticket: rejected, status unchanged (SR-21). **E4** – Ticket Closed: rejected with "Current status: Closed. Allowed next statuses: none." (SR-20). **E5** – On Hold without a hold reason: rejected, status unchanged, message names the three reasons (SR-36). **E6** – Closed requested by anyone but the ticket's requester: rejected, status unchanged (SR-24). In every error case no history entry is written (SR-31). |
 | Side effects | History entry; simulated SMS on Resolved. An untaken New ticket that IT staff move to In Progress is taken by them (SR-13). |
-| Deviation | D2: a request for Closed on a Resolved ticket is accepted from any logged-in user, without a history entry ([traceability.md](requirements/traceability.md#deviations-between-the-code-and-the-rules)). |
-| Related | SR-17 – SR-22, SR-31, SR-32, SR-36; scenario S2; [decision table](requirements/decision-table-status-change.md) |
+| Limitation | Closing is not in the history in v1.0.0 (SR-31). |
+| Related | SR-17 – SR-22, SR-24, SR-31, SR-32, SR-36; scenario S2; [decision table](requirements/decision-table-status-change.md) |
 
 ### FS-02 – Answer a resolved ticket
 
@@ -380,4 +381,4 @@ Requirement changes are recorded in **[change-log.md](requirements/change-log.md
 | SRS version | Change | Author | Reviewer |
 |---|---|---|---|
 | 1.0 | First version of the SRS: Chapter 4 structure, links to the requirements, models and rules; form-based specifications FS-01 and FS-02; resolution of R8, R6 and R24; organisational development requirements OR-01 – OR-06. | Naciye Nur Akkuş | Sema Erol |
-| 2.0 | Final update (IHD-85), checked against the code: state of every requirement in v1.0.0 (section 6.1), full API list, web pages, sequence diagrams and diagram change notes, NFR results, FS-01 and FS-02 corrected to the real behaviour. | Elif Sude Yılmaz | Naciye Nur Akkuş |
+| 2.0 | Final update (IHD-85), checked against the code: state of every requirement in v1.0.0 (section 6.1), full API list, web pages, sequence diagrams and diagram change notes, NFR results, FS-01 and FS-02 corrected to the real behaviour. Includes the client decisions of 29 December 2026: SR-36, SR-42 and SR-47 added to the code, deviations D1 and D2 fixed. | Elif Sude Yılmaz | Naciye Nur Akkuş |
