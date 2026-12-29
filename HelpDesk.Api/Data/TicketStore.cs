@@ -7,8 +7,14 @@ namespace HelpDesk.Api.Data;
 public sealed class TicketStore
 {
     private readonly HelpDeskDbContext _db;
+    private readonly TimeProvider _clock;
 
-    public TicketStore(HelpDeskDbContext db) => _db = db;
+    // SR-32: every ticket read through the store uses the application clock (see Ticket.UseClock).
+    public TicketStore(HelpDeskDbContext db, TimeProvider clock)
+    {
+        _db = db;
+        _clock = clock;
+    }
 
     public int Add(Ticket ticket)
     {
@@ -17,7 +23,12 @@ public sealed class TicketStore
         return IdOf(ticket);
     }
 
-    public Ticket? Find(int id) => _db.Tickets.Find(id);
+    public Ticket? Find(int id)
+    {
+        var ticket = _db.Tickets.Find(id);
+        ticket?.UseClock(_clock);
+        return ticket;
+    }
 
     // IHD-58 / SR-10: the tickets reported by one requester, oldest first.
     public IReadOnlyList<(int Id, Ticket Ticket)> ListByRequester(string requester) =>
@@ -45,6 +56,10 @@ public sealed class TicketStore
         tickets
             .OrderBy(t => EF.Property<int>(t, "Id"))
             .AsEnumerable()
-            .Select(t => (IdOf(t), t))
+            .Select(t =>
+            {
+                t.UseClock(_clock);
+                return (IdOf(t), t);
+            })
             .ToList();
 }

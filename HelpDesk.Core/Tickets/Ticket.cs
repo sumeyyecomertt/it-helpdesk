@@ -144,7 +144,12 @@ public class Ticket
     public bool ClosedAutomatically { get; private set; }
 
     // IHD-56: the clock used to time each status change (SR-32: adjustable in tests).
-    private readonly TimeProvider _clock = TimeProvider.System;
+    private TimeProvider _clock = TimeProvider.System;
+
+    // SR-32: a ticket read from the database does not get a clock from its constructor, so the
+    // store gives it the application clock. Then status changes made through the API (taken,
+    // resolved, closed, On Hold) are timed with the same clock as ticket creation.
+    public void UseClock(TimeProvider clock) => _clock = clock;
 
     // IHD-91 / SR-18: checks whether a direct status change from the current status is allowed.
     public bool CanChangeStatusTo(TicketStatus newStatus) =>
