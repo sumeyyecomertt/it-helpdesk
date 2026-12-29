@@ -47,6 +47,50 @@ public class TicketTakeTests
         Assert.Equal(TicketStatus.InProgress, ticket.Status);
     }
 
+    // IHD-93 / SR-13, SR-20: a ticket escalated to the IT Manager has no holder but is not New,
+    // so IT staff cannot take it, before or after it is closed.
+    [Fact]
+    public void TicketWithoutHolder_NotNew_TakenByItStaff_IsRejectedAndUnchanged()
+    {
+        var ticket = CreateEscalatedTicket();
+
+        var error = Record.Exception(() => ticket.Take("Okan", UserRole.Technician));
+
+        Assert.IsType<InvalidOperationException>(error);
+        Assert.Contains("Only a New ticket can be taken", error.Message);
+        Assert.Equal(TicketStatus.InProgress, ticket.Status);
+        Assert.Null(ticket.AssignedTechnician);
+    }
+
+    [Fact]
+    public void ClosedTicketWithoutHolder_TakenByItStaff_IsRejectedAndStaysClosed()
+    {
+        var ticket = CreateEscalatedTicket();
+        ticket.ChangeStatus(TicketStatus.Resolved, "Kemal", UserRole.ITManager);
+        ticket.Answer(RequesterAnswer.Confirm, "Ayse", UserRole.Requester);
+
+        var error = Record.Exception(() => ticket.Take("Okan", UserRole.Technician));
+
+        Assert.IsType<InvalidOperationException>(error);
+        Assert.Equal(TicketStatus.Closed, ticket.Status);
+        Assert.Null(ticket.AssignedTechnician);
+    }
+
     private static Ticket CreateNewTicket() =>
         new(new FixedClock(FixedNow), "Printer not working", "Room 101");
+
+    // Normal ticket: the 3rd "Not solved" takes it from its holder and gives it to the IT Manager (SR-26).
+    private static Ticket CreateEscalatedTicket()
+    {
+        var ticket = new Ticket(new FixedClock(FixedNow), "Printer not working", "Room 101", "Ayse");
+        ticket.Take("Selin", UserRole.Technician);
+        for (var i = 0; i < 3; i++)
+        {
+            ticket.ChangeStatus(TicketStatus.Resolved, "Selin", UserRole.Technician);
+            ticket.Answer(RequesterAnswer.NotSolved, "Ayse", UserRole.Requester);
+        }
+
+        Assert.True(ticket.AssignedToItManager);
+        return ticket;
+    }
 }

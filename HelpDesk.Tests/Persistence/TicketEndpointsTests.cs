@@ -290,6 +290,65 @@ public class TicketEndpointsTests : IClassFixture<HelpDeskApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, mine.StatusCode);
     }
 
+    // IHD-94 / SR-24, R33: another user cannot close a Resolved ticket; it stays Resolved.
+    [Theory]
+    [InlineData(UserRole.Requester)]
+    [InlineData(UserRole.Technician)]
+    [InlineData(UserRole.ITManager)]
+    public async Task PatchStatus_ResolvedToClosedByAnotherUser_IsRejectedAndStaysResolved(UserRole role)
+    {
+        var lale = await Requester("Lale");
+        var ticket = await CreateResolvedTicket(lale, "Utku");
+        var other = await _factory.LoginAsync($"Other {role}", role);
+
+        var response = await ChangeStatus(other, ticket.Id, "Closed");
+        var stored = _factory.ReadStoredTicket(ticket.Id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(TicketStatus.Resolved, stored!.Status);
+    }
+
+    // IHD-94 / SR-24: the requester of the ticket can close it.
+    [Fact]
+    public async Task PatchStatus_ResolvedToClosedByItsRequester_IsClosed()
+    {
+        var melis = await Requester("Melis");
+        var ticket = await CreateResolvedTicket(melis, "Utku");
+
+        var response = await ChangeStatus(melis, ticket.Id, "Closed");
+        var stored = _factory.ReadStoredTicket(ticket.Id);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(TicketStatus.Closed, stored!.Status);
+    }
+
+    // IHD-93 / SR-13, SR-20: a Closed ticket that has no holder (escalated, then resolved by the
+    // IT Manager and confirmed) cannot be taken; it stays Closed.
+    [Fact]
+    public async Task Take_ClosedTicketWithoutHolder_IsRejectedAndStaysClosed()
+    {
+        var ozge = await Requester("Ozge");
+        var cem = await Staff("Cem");
+        var manager = await Manager("Sevgi");
+        var other = await Staff("Doruk");
+        var ticket = await CreateTicket(ozge, "Phone has no dial tone", "Warehouse 1, office");
+        await Take(cem, ticket.Id);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await ChangeStatus(cem, ticket.Id, "Resolved")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Answer(ozge, ticket.Id, "NotSolved")).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.OK, (await ChangeStatus(manager, ticket.Id, "Resolved")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Answer(ozge, ticket.Id, "Confirm")).StatusCode);
+
+        var response = await other.PostAsync($"/tickets/{ticket.Id}/take", null);
+        var stored = _factory.ReadStoredTicket(ticket.Id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(TicketStatus.Closed, stored!.Status);
+        Assert.Null(stored.AssignedTechnician);
+    }
+
     private Task<HttpClient> Requester(string name) => _factory.LoginAsync(name, UserRole.Requester);
 
     private Task<HttpClient> Staff(string name) => _factory.LoginAsync(name, UserRole.Technician);

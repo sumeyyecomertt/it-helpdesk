@@ -193,10 +193,13 @@ public class Ticket
 
     // IHD-51 / SR-13: IT staff take a New ticket; it gets a holder and moves to In Progress.
     // IHD-56 / SR-31: taking the ticket is stored in the history.
+    // IHD-93 / SR-13, SR-20: only a New ticket can be taken. A ticket escalated to the IT Manager
+    // has no holder but is not New; the IT Manager assigns or resolves it.
     public void Take(string staffMember, UserRole role)
     {
         EnsureItStaff(role);
         EnsureNotHeld();
+        EnsureNewForTake();
 
         AssignedTechnician = staffMember;
         MoveTo(TicketStatus.InProgress, role);
@@ -220,6 +223,21 @@ public class Ticket
 
         ClosedAt = _clock.GetUtcNow();
         Status = TicketStatus.Closed;
+    }
+
+    // IHD-94 / SR-24, R33: a user closes a Resolved ticket; only the ticket's requester may,
+    // because closing means confirming the solution. Automatic closing (SR-27) is separate.
+    public void Close(string? user, UserRole role)
+    {
+        EnsureResolved();
+
+        if (!IsRequester(user, role))
+        {
+            throw new InvalidOperationException(
+                $"Current status: {FormatStatus(Status)}. Only the requester of the ticket can close it by confirming the solution.");
+        }
+
+        Close();
     }
 
     // IHD-54 / SR-23, SR-24, SR-28: the requester answers a Resolved ticket.
@@ -512,6 +530,15 @@ public class Ticket
         {
             throw new InvalidOperationException(
                 $"Current status: {FormatStatus(Status)}. The ticket is already held by {AssignedTechnician}.");
+        }
+    }
+
+    private void EnsureNewForTake()
+    {
+        if (Status != TicketStatus.New)
+        {
+            throw new InvalidOperationException(
+                $"Current status: {FormatStatus(Status)}. Only a New ticket can be taken.");
         }
     }
 

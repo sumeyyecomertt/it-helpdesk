@@ -212,8 +212,9 @@ tickets.MapPatch("/{id:int}/status", (int id, ChangeTicketStatusRequest request,
                 ticket.ChangeStatus(request.Status, user.Email, user.Role, sms);
                 break;
 
+            // IHD-94 / SR-24: only the requester of the ticket can close it.
             case TicketStatus.Closed:
-                ticket.Close();
+                ticket.Close(user.Email, user.Role);
                 break;
 
             default:
